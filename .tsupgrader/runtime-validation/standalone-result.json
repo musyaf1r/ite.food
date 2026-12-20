@@ -1,0 +1,228 @@
+{
+  "planHash": "c234ac61b147ed3458d63cecf1f7e8694d762b71dde6ea80732a3c3826c01c0b",
+  "phase": "standalone",
+  "recordedAtUtc": "2026-12-20T13:11:38.7484164Z",
+  "retryCount": 1,
+  "resetBaseline": false,
+  "complete": true,
+  "result": {
+    "setupSucceeded": true,
+    "setupDurationMs": 34433,
+    "setupFailureOutput": null,
+    "assertions": [
+      {
+        "name": "typescript-check",
+        "kind": "process",
+        "verificationMethod": "exit-code",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "",
+        "durationMs": 7640
+      },
+      {
+        "name": "lint",
+        "kind": "process",
+        "verificationMethod": "exit-code",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "\r\n\u003E kandangku@0.1.0 lint\r\n\u003E eslint\r\n\r\n\r\nD:\\learn\\Lomba\\ite.food\\.github\\modernize\\.runtime\\agent-hooks\\guardModernizeDelegation.mjs\r\n    1:8   warning  \u0027crypto\u0027 is defined but never used               @typescript-eslint/no-unused-vars\r\n  214:10  warning  \u0027serializedToolInput\u0027 is defined but never used  @typescript-eslint/no-unused-vars\r\n  225:44  warning  \u0027toolInput\u0027 is defined but never used            @typescript-eslint/no-unused-vars\r\n  426:43  warning  \u0027payload\u0027 is defined but never used              @typescript-eslint/no-unused-vars\r\n\r\n\u2716 4 problems (0 errors, 4 warnings)\r\n\r\n",
+        "durationMs": 10341
+      },
+      {
+        "name": "tests-pass",
+        "kind": "process",
+        "verificationMethod": "test-results",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "\r\n\u003E kandangku@0.1.0 test\r\n\u003E vitest run\r\n\r\n\r\n RUN  v4.1.12 D:/learn/Lomba/ite.food\r\n\r\n\r\n Test Files  2 passed (2)\r\n      Tests  4 passed (4)\r\n   Start at  20:11:20\r\n   Duration  771ms (transform 153ms, setup 0ms, import 522ms, tests 39ms, environment 0ms)\r\n\r\n",
+        "durationMs": 2557,
+        "testResults": {
+          "testFramework": "vitest",
+          "runnerDetectedFrom": "package_json",
+          "testsTotal": 4,
+          "testsPassed": 4,
+          "testsFailed": 0,
+          "testsSkipped": 0,
+          "parseFailed": false
+        }
+      },
+      {
+        "name": "production-build",
+        "kind": "process",
+        "verificationMethod": "exit-code",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "\r\n\u003E kandangku@0.1.0 build\r\n\u003E next build\r\n\r\n\u25B2 Next.js 16.5.1 (Turbopack)\r\n\u2713 Running next.config.ts took 72ms\r\n- Cache Components enabled\r\n- Partial Prefetching enabled\r\n- Experiments (use with caution):\r\n  \u2713 agentFeedback\r\n\r\n  Creating an optimized production build ...\r\n\u2713 Compiled successfully in 720ms\r\n  Running TypeScript ...\r\n  Finished TypeScript in 5.2s ...\r\n  Collecting page data using 6 workers ...\r\n  Generating static pages using 6 workers (0/5) ...\r\n  Generating static pages using 6 workers (1/5) \r\n  Generating static pages using 6 workers (2/5) \r\n  Generating static pages using 6 workers (3/5) \r\n\u2713 Generating static pages using 6 workers (5/5) in 575ms\r\n  Finalizing page optimization ...\r\n\r\nRoute (app)\r\n\u250C \u25CB /\r\n\u251C \u25CB /_not-found\r\n\u2514 \u0192 /api/generate-plan\r\n\r\n\r\n\u25CB  (Static)   prerendered as static content\r\n\u0192  (Dynamic)  server-rendered on demand\r\n\r\n",
+        "durationMs": 10163
+      },
+      {
+        "name": "home-route-serves-planner",
+        "kind": "http-probe",
+        "verificationMethod": "output-contains",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": null,
+        "outputSample": "HTTP 200\n\u003C!DOCTYPE html\u003E\u003Chtml lang=\u0022id\u0022 class=\u0022dm_serif_display_92c0df3b-module__ct6EKG__variable plus_jakarta_sans_963a30ee-module__gzj2vq__variable h-full antialiased\u0022\u003E\u003Chead\u003E\u003Cmeta charSet=\u0022utf-8\u0022/\u003E\u003Cmeta name=\u0022viewport\u0022 content=\u0022width=device-width, initial-scale=1\u0022/\u003E\u003Clink rel=\u0022stylesheet\u0022 href=\u0022/_next/static/chunks/%5Broot-of-the-server%5D__0_jnbp2zakab_._.css\u0022 data-precedence=\u0022next_static/chunks/[root-of-the-server]__0_jnbp2zakab_._.css\u0022/\u003E\u003Clink rel=\u0022preload\u0022 as=\u0022script\u0022 fetchPriority=\u0022low\u0022 href=\u0022/_next/static/chunks/%5Bturbopack%5D_browser_dev_hmr-client_hmr-client_ts_0e27i7-3y4qvy._.js\u0022/\u003E\u003Cscript src=\u0022/_next/static/chunks/node_modules_next_dist_compiled_next-devtools_index_090k2jmam7qwg.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/1daa_next_dist_compiled_react-dom_cjs_react-dom-client_development_0mp0cp_t-ezj9.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/1q96_modules_next_dist_compiled_react-dom_cjs_react-dom_development_1sqry0_53krp4.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/node_modules_next_dist_compiled_react-dom_1qbtdezxzgjrw._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/node_modules_next_dist_compiled_0b8pxyeiy7d15._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/node_modules_next_dist_client_0z3830vciduov._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/node_modules_next_dist_1pux2tz4e9ns4._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/node_modules_%40swc_helpers_cjs_1r9vbqwj2323d._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/_1anvha4rlo79g._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/turbopack-_0s0pk1o31ix7q._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/_219uq1sj0q91c._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/node_modules_next_dist_11z0esw1whiw4._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/_15sxr985j04f7._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/node_modules_0dwdiq49f7lzx._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Ctitle\u003Eite.food | Rencana masak dan belanja\u003C/title\u003E\u003Cmeta name=\u0022description\u0022 content=\u0022Susun menu rumahan dan daftar belanja sesuai anggaran, bahan, dan alat masak.\u0022/\u003E\u003Clink rel=\u0022icon\u0022 href=\u0022/favicon.ico?favicon.117ezoe8m31dk.ico\u0022 sizes=\u002248x48\u0022 type=\u0022image/x-icon\u0022/\u003E\u003Cmeta name=\u0022next-size-adjust\u0022 content=\u0022\u0022/\u003E\u003Cscript src=\u0022/_next/static/chunks/node_modules_next_dist_build_polyfills_polyfill-nomodule.js\u0022 noModule=\u0022\u0022\u003E\u003C/script\u003E\u003C/head\u003E\u003Cbody class=\u0022min-h-full\u0022\u003E\u003Cdiv hidden=\u0022\u0022\u003E\u003C!--$--\u003E\u003C!--/$--\u003E\u003C/div\u003E\u003C!--\u0026--\u003E\u003Cdiv class=\u0022app-shell\u0022\u003E\u003Cheader class=\u0022topbar\u0022\u003E\u003Ca class=\u0022wordmark\u0022 aria-label=\u0022ite.food, beranda\u0022 href=\u0022/\u0022\u003Eite\u003Cspan\u003E.\u003C/span\u003Efood\u003C/a\u003E\u003Cnav class=\u0022top-links\u0022 aria-label=\u0022Navigasi\u0022\u003E\u003Cspan\u003EPerencana menu\u003C/span\u003E\u003Cbutton type=\u0022button\u0022 class=\u0022button button-text\u0022\u003E\u003Csvg xmlns=\u0022http://www.w3.org/2000/svg\u0022 width=\u002215\u0022 height=\u002215\u0022 viewBox=\u00220 0 24 24\u0022 fill=\u0022none\u0022 stroke=\u0022currentColor\u0022 stroke-width=\u00222\u0022 stroke-linecap=\u0022round\u0022 stroke-linejoin=\u0022round\u0022 class=\u0022lucide lucide-rotate-ccw\u0022 aria-hidden=\u0022true\u0022\u003E\u003Cpath d=\u0022M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\u0022\u003E\u003C/path\u003E\u003Cpath d=\u0022M3 3v5h5\u0022\u003E\u003C/path\u003E\u003C/svg\u003EReset\u003C/button\u003E\u003C/nav\u003E\u003C/header\u003E\u003Cmain class=\u0022planner\u0022\u003E\u003Csection class=\u0022intro-row\u0022\u003E\u003Cdiv\u003E\u003Cp class=\u0022eyebrow\u0022\u003ERencana masak yang terasa pas\u003C/p\u003E\u003Ch1\u003EMenu rumahan,\u003Cbr/\u003E\u003Cem\u003Elebih terencana.\u003C/em\u003E\u003C/h1\u003E\u003Cp class=\u0022intro-copy\u0022\u003EAtur anggaran, bahan, dan waktu memasak. ite.food membantu menyusun rencana menu dan daftar belanja.\u003C/p\u003E\u003C/div\u003E\u003Caside class=\u0022intro-note\u0022\u003E\u003Csvg xmlns=\u0022http://www.w3.org/2000/svg\u0022 width=\u002222\u0022 height=\u002222\u0022 viewBox=\u00220 0 24 24\u0022 fill=\u0022none\u0022 stroke=\u0022currentColor\u0022 stroke-width=\u00222\u0022 stroke-linecap=\u0022round\u0022 stroke-linejoin=\u0022round\u0022 class=\u0022lucide lucide-cooking-pot\u0022 aria-hidden=\u0022true\u0022\u003E\u003Cpath d=\u0022M2 12h20\u0022\u003E\u003C/path\u003E\u003Cpath d=\u0022M20 12v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8\u0022\u003E\u003C/path\u003E\u003Cpath d=\u0022m4 8 16-4\u0022\u003E\u003C/path\u003E\u003Cpath d=\u0022m8.86 6.78-.45-1.81a2 2 0 0 1 1.45-2.43l1.94-.48a2 2 0 0 1 2.43 1.46l.45 1.8\u0022\u003E\u003C/path\u003E\u003C/svg\u003E\u003Cspan\u003EMulai dari cara dapurmu bekerja.\u003C/span\u003E\u003C/aside\u003E\u003C/section\u003E\u003Cdiv class=\u0022progress-heading\u0022\u003E\u003Cd\n\u2026[truncated]",
+        "durationMs": 6840
+      }
+    ],
+    "executions": [
+      {
+        "source": "setup[0]",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
+        "args": [
+          "ci"
+        ],
+        "cwd": "D:\\learn\\Lomba\\ite.food",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32",
+        "nodeExecutable": "C:\\Program Files\\nodejs\\node.EXE",
+        "nodeVersion": "v22.16.0",
+        "packageManager": "npm",
+        "packageManagerExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
+        "packageManagerVersion": "10.9.2",
+        "cleanup": {
+          "RootProcessId": 16636,
+          "Completed": true,
+          "ProcessesObserved": 11,
+          "ProcessesTerminated": 1,
+          "Failure": null
+        }
+      },
+      {
+        "source": "typescript-check",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npx.CMD",
+        "args": [
+          "tsc",
+          "--noEmit"
+        ],
+        "cwd": "D:\\learn\\Lomba\\ite.food",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32",
+        "nodeExecutable": null,
+        "nodeVersion": null,
+        "packageManager": null,
+        "packageManagerExecutable": null,
+        "packageManagerVersion": null,
+        "cleanup": {
+          "RootProcessId": 2720,
+          "Completed": true,
+          "ProcessesObserved": 7,
+          "ProcessesTerminated": 1,
+          "Failure": null
+        }
+      },
+      {
+        "source": "lint",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
+        "args": [
+          "run",
+          "lint"
+        ],
+        "cwd": "D:\\learn\\Lomba\\ite.food",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32",
+        "nodeExecutable": "C:\\Program Files\\nodejs\\node.EXE",
+        "nodeVersion": "v22.16.0",
+        "packageManager": "npm",
+        "packageManagerExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
+        "packageManagerVersion": "10.9.2",
+        "cleanup": {
+          "RootProcessId": 22264,
+          "Completed": true,
+          "ProcessesObserved": 7,
+          "ProcessesTerminated": 1,
+          "Failure": null
+        }
+      },
+      {
+        "source": "tests-pass",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
+        "args": [
+          "test"
+        ],
+        "cwd": "D:\\learn\\Lomba\\ite.food",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32",
+        "nodeExecutable": "C:\\Program Files\\nodejs\\node.EXE",
+        "nodeVersion": "v22.16.0",
+        "packageManager": "npm",
+        "packageManagerExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
+        "packageManagerVersion": "10.9.2",
+        "cleanup": {
+          "RootProcessId": 16784,
+          "Completed": true,
+          "ProcessesObserved": 14,
+          "ProcessesTerminated": 1,
+          "Failure": null
+        }
+      },
+      {
+        "source": "production-build",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
+        "args": [
+          "run",
+          "build"
+        ],
+        "cwd": "D:\\learn\\Lomba\\ite.food",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32",
+        "nodeExecutable": "C:\\Program Files\\nodejs\\node.EXE",
+        "nodeVersion": "v22.16.0",
+        "packageManager": "npm",
+        "packageManagerExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
+        "packageManagerVersion": "10.9.2",
+        "cleanup": {
+          "RootProcessId": 17448,
+          "Completed": true,
+          "ProcessesObserved": 18,
+          "ProcessesTerminated": 1,
+          "Failure": null
+        }
+      },
+      {
+        "source": "home-route-serves-planner",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
+        "args": [
+          "run",
+          "dev"
+        ],
+        "cwd": "D:\\learn\\Lomba\\ite.food",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32",
+        "nodeExecutable": "C:\\Program Files\\nodejs\\node.EXE",
+        "nodeVersion": "v22.16.0",
+        "packageManager": "npm",
+        "packageManagerExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
+        "packageManagerVersion": "10.9.2",
+        "cleanup": {
+          "RootProcessId": 5028,
+          "Completed": true,
+          "ProcessesObserved": 13,
+          "ProcessesTerminated": 7,
+          "Failure": null
+        }
+      }
+    ]
+  }
+}

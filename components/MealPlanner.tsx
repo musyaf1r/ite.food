@@ -1,0 +1,541 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import {
+  ArrowLeft, ArrowRight, CalendarDays, Check, ChevronDown, CircleAlert,
+  CookingPot, Plus, Printer, RotateCcw, Search,
+  ShoppingBasket, Sparkles, Utensils, X,
+} from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ALLERGIES, BUDGET_PRESETS, CALORIE_PRESETS, COOKING_VIBES, DAYS, DIETS, MEAL_TIMES } from "@/data/options";
+import { COOKING_TOOLS } from "@/data/cooking-tools";
+import { INGREDIENT_DATABASE } from "@/data/ingredients";
+import { isRestrictedIngredient } from "@/lib/ingredient-safety";
+import MealScheduleTab from "@/components/dashboard/MealScheduleTab";
+import RecipeModal from "@/components/dashboard/RecipeModal";
+import ResultsDashboard from "@/components/dashboard/ResultsDashboard";
+import ShoppingListTab from "@/components/dashboard/ShoppingListTab";
+import TipsTab from "@/components/dashboard/TipsTab";
+import ProgressBar from "@/components/wizard/ProgressBar";
+import MobileSummaryStrip from "@/components/wizard/MobileSummaryStrip";
+import SummarySidebar from "@/components/wizard/SummarySidebar";
+import type { MealPlan, MealPreferences, Recipe, ShoppingItem } from "@/types/meal-plan";
+
+// Reading this as: a menu-planning workspace for Indonesian home cooks, with ENERGY 2 / RHYTHM 2 / MOTION 1.
+const STEPS = [
+  "Anggaran", "Alergi", "Porsi", "Waktu makan", "Hari memasak",
+  "Alat masak", "Pola makan", "Gaya memasak", "Kalori", "Bahan dapur",
+];
+const PREF_KEY = "itefood:preferences";
+const PLAN_KEY = "itefood:plan";
+const SHOP_KEY = "itefood:shopping";
+const initialPreferences: MealPreferences = {
+  budget: 250_000, allergies: [], adults: 2, children: 0,
+  mealTimes: ["Makan siang", "Makan malam"], days: ["Senin", "Selasa", "Rabu", "Kamis", "Jumat"],
+  cookingTools: COOKING_TOOLS.filter((tool) => tool.defaultSelected).map((tool) => tool.id),
+  customTools: [], diets: [], cookingVibes: [], calorieTarget: null,
+  dislikedIngredients: [], pantryIngredients: [],
+};
+const sampleRecipes = [
+  { name: "Ayam panggang dan nasi", mealTime: "Makan siang", ingredients: ["Ayam", "Beras putih", "Bawang putih"], price: 28_000, calories: 480, minutes: 35, tools: ["Kompor", "Wajan"], steps: ["Bumbui ayam dengan bawang putih dan garam.", "Masak ayam di wajan hingga matang.", "Sajikan dengan nasi hangat."] },
+  { name: "Tumis kangkung dan nasi", mealTime: "Makan malam", ingredients: ["Kangkung", "Beras putih", "Bawang putih"], price: 16_000, calories: 350, minutes: 20, tools: ["Kompor", "Wajan"], steps: ["Cuci kangkung dan siapkan bawang putih.", "Tumis bawang, masukkan kangkung, lalu masak hingga layu.", "Sajikan bersama nasi."] },
+  { name: "Sup ayam sayur", mealTime: "Makan siang", ingredients: ["Ayam", "Wortel", "Kentang", "Bawang putih"], price: 24_000, calories: 390, minutes: 40, tools: ["Kompor", "Panci"], steps: ["Rebus ayam hingga kaldu terbentuk.", "Masukkan wortel dan kentang.", "Bumbui secukupnya dan masak sampai sayur empuk."] },
+];
+
+const rupiah = (value: number) => new Intl.NumberFormat("id-ID", {
+  style: "currency", currency: "IDR", maximumFractionDigits: 0,
+}).format(value);
+const normalized = (value: string) => value.toLocaleLowerCase("id-ID").trim();
+
+function isRestricted(name: string, preferences: MealPreferences) {
+  return isRestrictedIngredient(name, preferences);
+}
+
+function makeDemoPlan(preferences: MealPreferences): MealPlan {
+  const safeRecipes = sampleRecipes.filter((recipe) =>
+    recipe.ingredients.every((ingredient) => !isRestricted(ingredient, preferences)),
+  );
+  const combinations = preferences.days.flatMap((day) => preferences.mealTimes.map((mealTime) => ({ day, mealTime })));
+  const recipes: Recipe[] = combinations.map(({ day, mealTime }, index) => {
+    const example = safeRecipes.find((recipe) => recipe.mealTime === mealTime) ?? safeRecipes[index % Math.max(safeRecipes.length, 1)];
+    return {
+      id: `demo-${index}`,
+      day,
+      mealTime,
+      name: example?.name ?? "Contoh menu belum tersedia untuk pilihan bahan ini",
+      ingredients: example?.ingredients.map((name) => ({ name, amount: "sesuai porsi" })) ?? [],
+      estimatedPrice: example?.price ?? 0,
+      calories: example?.calories ?? 0,
+      durationMinutes: example?.minutes ?? 0,
+      tools: example?.tools ?? [],
+      steps: example?.steps ?? ["Mode demo tidak membuat resep untuk kombinasi larangan ini. Tambahkan kunci Gemini untuk menyusun menu yang sesuai."],
+    };
+  });
+  const pantry = new Set(preferences.pantryIngredients.map(normalized));
+  const uniqueIngredients = [...new Set(recipes.flatMap((recipe) => recipe.ingredients.map(({ name }) => name)))];
+  const shoppingList: ShoppingItem[] = uniqueIngredients
+    .filter((name) => ![...pantry].some((item) => item === normalized(name) || item.includes(normalized(name))))
+    .filter((name) => !isRestricted(name, preferences))
+    .map((name, index) => ({
+      id: `demo-shop-${index}`,
+      name,
+      category: INGREDIENT_DATABASE.find((group) => group.items.some((item) => normalized(item).includes(normalized(name))))?.category ?? "Bahan",
+      estimatedPrice: 8_000 + (index % 4) * 4_000,
+      checked: false,
+    }));
+  const estimatedTotal = shoppingList.reduce((total, item) => total + item.estimatedPrice, 0);
+  const daysCount = Math.max(preferences.days.length, 1);
+  return {
+    mode: "demo",
+    budget: preferences.budget,
+    estimatedTotal,
+    remainingBudget: preferences.budget - estimatedTotal,
+    averageCaloriesPerDay: Math.round(recipes.reduce((total, recipe) => total + recipe.calories, 0) / daysCount),
+    recipes,
+    shoppingList,
+    notes: {
+      mealPrep: ["Contoh ini memakai angka ilustrasi, bukan harga atau saran menu terverifikasi."],
+      savings: ["Bandingkan harga di pasar atau toko setempat sebelum membeli."],
+      substitutions: ["Periksa label kemasan dan risiko kontaminasi silang untuk alergi."],
+    },
+    sources: [],
+  };
+}
+
+function ToggleChips({ options, selected, onToggle }: {
+  options: string[]; selected: string[]; onToggle: (value: string) => void;
+}) {
+  return <div className="chip-list">{options.map((option) => (
+    <button
+      type="button"
+      key={option}
+      className={`choice-chip ${selected.includes(option) ? "is-selected" : ""}`}
+      aria-pressed={selected.includes(option)}
+      onClick={() => onToggle(option)}
+    >
+      {selected.includes(option) && <Check size={15} aria-hidden="true" />}
+      {option}
+    </button>
+  ))}</div>;
+}
+
+function ToolCard({ tool, selected, onClick }: {
+  tool: { id: string; name: string; image: string }; selected: boolean; onClick: () => void;
+}) {
+  const [failed, setFailed] = useState(!tool.image);
+  return (
+    <button
+      type="button"
+      className={`tool-card ${selected ? "is-selected" : ""}`}
+      onClick={onClick}
+      aria-pressed={selected}
+    >
+      <span className="tool-photo">
+        {!failed ? (
+          <Image
+            src={tool.image}
+            alt={`Foto ${tool.name}`}
+            fill
+            sizes="(max-width: 640px) 42vw, 180px"
+            className="object-cover"
+            onError={() => setFailed(true)}
+          />
+        ) : (
+          <span className="tool-missing"><CookingPot size={28} aria-hidden="true" /><small>Foto belum tersedia</small></span>
+        )}
+        {selected && <span className="tool-check"><Check size={15} aria-hidden="true" /></span>}
+      </span>
+      <span className="tool-name">{tool.name}</span>
+      {failed && <span className="tool-path">{tool.image || "Foto belum ditambahkan"}</span>}
+    </button>
+  );
+}
+
+function demoShoppingState(plan: MealPlan) {
+  try {
+    const saved = localStorage.getItem(SHOP_KEY);
+    if (!saved) return plan;
+    const checked = new Set<string>(JSON.parse(saved));
+    return { ...plan, shoppingList: plan.shoppingList.map((item) => ({ ...item, checked: checked.has(item.id) })) };
+  } catch {
+    return plan;
+  }
+}
+
+export default function MealPlanner() {
+  const [preferences, setPreferences] = useState<MealPreferences>(initialPreferences);
+  const [isHydrated, setIsHydrated] = useState(false);
+  const [step, setStep] = useState(0);
+  const [view, setView] = useState<"wizard" | "dashboard">("wizard");
+  const [summaryOpen, setSummaryOpen] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [plan, setPlan] = useState<MealPlan | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [ingredientTab, setIngredientTab] = useState<"dislikedIngredients" | "pantryIngredients">("dislikedIngredients");
+  const [ingredientSearch, setIngredientSearch] = useState("");
+  const [category, setCategory] = useState("Semua");
+  const [openGroup, setOpenGroup] = useState("");
+  const [manualAllergy, setManualAllergy] = useState("");
+  const [manualIngredient, setManualIngredient] = useState("");
+  const [manualToolName, setManualToolName] = useState("");
+  const [manualToolImage, setManualToolImage] = useState("");
+  const [activeTab, setActiveTab] = useState<"schedule" | "shopping" | "tips">("schedule");
+  const [selectedRecipe, setSelectedRecipe] = useState<Recipe | null>(null);
+  const [dayFilter, setDayFilter] = useState("Semua hari");
+  const [storageMessage, setStorageMessage] = useState("");
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    try {
+      const savedPreferences = localStorage.getItem(PREF_KEY);
+      if (savedPreferences) {
+        const parsed = JSON.parse(savedPreferences) as Partial<MealPreferences>;
+        // Hydrate after mount to keep server and client markup identical.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setPreferences((current) => ({
+          ...current,
+          ...parsed,
+          customTools: (parsed.customTools ?? []).map(({ name }) => ({ name })),
+        }));
+      }
+      const savedPlan = localStorage.getItem(PLAN_KEY);
+      if (savedPlan) setPlan(demoShoppingState(JSON.parse(savedPlan) as MealPlan));
+    } catch {
+      setStorageMessage("Data tersimpan tidak bisa dibaca. Pilihan baru tetap bisa disimpan.");
+    } finally {
+      setIsHydrated(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isHydrated) return;
+    try {
+      localStorage.setItem(PREF_KEY, JSON.stringify({
+        ...preferences,
+        customTools: preferences.customTools.map(({ name }) => ({ name })),
+      }));
+    } catch {
+      // Surface localStorage failures instead of dropping saved preferences silently.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setStorageMessage("Penyimpanan browser penuh. Hapus beberapa foto alat atau data situs.");
+    }
+  }, [preferences, isHydrated]);
+
+  useEffect(() => {
+    if (!isHydrated || !plan) return;
+    try {
+      localStorage.setItem(PLAN_KEY, JSON.stringify(plan));
+      localStorage.setItem(SHOP_KEY, JSON.stringify(plan.shoppingList.filter((item) => item.checked).map((item) => item.id)));
+    } catch {
+      // Surface localStorage failures instead of dropping the shopping state silently.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setStorageMessage("Daftar belum tersimpan karena penyimpanan browser penuh.");
+    }
+  }, [plan, isHydrated]);
+
+  useEffect(() => {
+    if (!confirmReset && !selectedRecipe) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setConfirmReset(false);
+        setSelectedRecipe(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [confirmReset, selectedRecipe]);
+
+  const categories = useMemo(() => ["Semua", ...new Set(INGREDIENT_DATABASE.map((group) => group.category))], []);
+  const filteredGroups = useMemo(() => INGREDIENT_DATABASE.filter((group) =>
+    (ingredientSearch || category === "Semua" || category === group.category) &&
+    (!ingredientSearch || group.items.some((item) => normalized(item).includes(normalized(ingredientSearch)))),
+  ).map((group) => ({
+    ...group,
+    visibleItems: ingredientSearch ? group.items.filter((item) => normalized(item).includes(normalized(ingredientSearch))) : group.items,
+  })), [category, ingredientSearch]);
+
+  const updatePreference = <K extends keyof MealPreferences>(key: K, value: MealPreferences[K]) =>
+    setPreferences((current) => {
+      const next = { ...current, [key]: value };
+      if (key === "allergies" || key === "dislikedIngredients") {
+        next.pantryIngredients = current.pantryIngredients.filter((item) => !isRestricted(item, next));
+      }
+      return next;
+    });
+  const togglePreference = (key: "allergies" | "mealTimes" | "days" | "cookingTools" | "diets" | "cookingVibes", value: string) =>
+    setPreferences((current) => {
+      const selected = current[key].includes(value)
+        ? current[key].filter((item) => item !== value)
+        : [...current[key], value];
+      const next = { ...current, [key]: selected };
+      if (key === "allergies") {
+        next.pantryIngredients = current.pantryIngredients.filter((item) => !isRestricted(item, next));
+      }
+      return next;
+    });
+  const toggleIngredient = (name: string) => {
+    if (ingredientTab === "pantryIngredients" && isRestricted(name, preferences)) return;
+    setPreferences((current) => {
+      const selected = current[ingredientTab].includes(name)
+        ? current[ingredientTab].filter((item) => item !== name)
+        : [...current[ingredientTab], name];
+      const next = { ...current, [ingredientTab]: selected };
+      if (ingredientTab === "dislikedIngredients") {
+        next.pantryIngredients = current.pantryIngredients.filter((item) => !isRestricted(item, next));
+      }
+      return next;
+    });
+  };
+
+  const fillExample = () => {
+    setPreferences({
+      ...initialPreferences, budget: 250_000, adults: 2, children: 1,
+      mealTimes: ["Makan siang", "Makan malam"], days: ["Senin", "Selasa", "Rabu"],
+      cookingVibes: ["Cepat & mudah"], pantryIngredients: ["Beras putih", "Bawang putih"],
+    });
+    setStep(0);
+    setError("");
+  };
+
+  const reset = () => {
+    setPreferences(initialPreferences);
+    setPlan(null);
+    setStep(0);
+    setView("wizard");
+    setConfirmReset(false);
+    localStorage.removeItem(PLAN_KEY);
+    localStorage.removeItem(SHOP_KEY);
+  };
+
+  const generatePlan = async () => {
+    setError("");
+    setLoading(true);
+    try {
+      const response = await fetch("/api/generate-plan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...preferences,
+          customTools: preferences.customTools.map(({ name }) => ({ name })),
+        }),
+      });
+      const result = await response.json() as MealPlan & { error?: string; mode?: string };
+      if (response.status === 503 && result.mode === "demo") {
+        setPlan(makeDemoPlan(preferences));
+        setView("dashboard");
+        setActiveTab("schedule");
+        return;
+      }
+      if (!response.ok) throw new Error(result.error || "Rencana belum bisa dibuat.");
+      const nextPlan: MealPlan = {
+        ...result, mode: "ai",
+        shoppingList: result.shoppingList.map((item) => ({ ...item, checked: false })),
+      };
+      setPlan(nextPlan);
+      setView("dashboard");
+      setActiveTab("schedule");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Terjadi kesalahan saat menyusun menu.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const addManualIngredient = () => {
+    const value = manualIngredient.trim();
+    if (!value) return;
+    if (ingredientTab === "pantryIngredients" && isRestricted(value, preferences)) {
+      setError("Bahan ini termasuk daftar alergi atau tidak disukai.");
+      return;
+    }
+    const selected = preferences[ingredientTab];
+    if (!selected.includes(value)) updatePreference(ingredientTab, [...selected, value]);
+    setManualIngredient("");
+    setError("");
+  };
+
+  const addManualAllergy = () => {
+    const value = manualAllergy.trim();
+    if (!value) return;
+    if (!preferences.allergies.includes(value)) {
+      updatePreference("allergies", [...preferences.allergies, value]);
+    }
+    setManualAllergy("");
+  };
+
+  const renderStep = () => {
+    switch (step) {
+      case 0:
+        return <>
+          <p className="step-kicker">01 / Anggaran</p>
+          <h2>Berapa anggaran belanja?</h2>
+          <p className="step-description">Tentukan batas belanja bahan untuk semua hari dan waktu makan yang dipilih.</p>
+          <label className="field-label" htmlFor="budget">Anggaran belanja</label>
+          <div className="money-field"><span>Rp</span><input id="budget" inputMode="numeric" value={new Intl.NumberFormat("id-ID").format(preferences.budget)} onChange={(event) => updatePreference("budget", Number(event.target.value.replace(/\D/g, "")))} /></div>
+          <p className="field-hint">Pilih nominal cepat atau ketik angka sendiri.</p>
+          <div className="chip-list">{BUDGET_PRESETS.map((amount) => <button key={amount} type="button" className={`choice-chip ${preferences.budget === amount ? "is-selected" : ""}`} onClick={() => updatePreference("budget", amount)}>{rupiah(amount)}</button>)}</div>
+        </>;
+      case 1:
+        return <>
+          <p className="step-kicker">02 / Alergi</p><h2>Bahan yang perlu dihindari?</h2>
+          <p className="step-description">Pilih alergi yang berlaku. Kami akan menandainya juga saat memilih stok dapur.</p>
+          <ToggleChips options={ALLERGIES.filter((item) => item !== "Lainnya")} selected={preferences.allergies} onToggle={(value) => togglePreference("allergies", value)} />
+          <label className="field-label" htmlFor="manual-allergy">Tambah alergi lain</label>
+          <div className="inline-form"><input id="manual-allergy" value={manualAllergy} onChange={(event) => setManualAllergy(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); addManualAllergy(); } }} placeholder="Contoh: biji tertentu" /><button className="button button-outline" type="button" onClick={addManualAllergy}><Plus size={16} aria-hidden="true" />Tambah</button></div>
+        </>;
+      case 2:
+        return <>
+          <p className="step-kicker">03 / Porsi</p><h2>Untuk berapa orang?</h2>
+          <p className="step-description">Porsi anak dihitung sekitar 0,65 porsi dewasa untuk memperkirakan jumlah bahan.</p>
+          {(["adults", "children"] as const).map((key) => <div className="counter-row" key={key}><span><strong>{key === "adults" ? "Orang dewasa" : "Anak-anak"}</strong><small>{key === "adults" ? "Porsi standar" : "0,65 porsi dewasa"}</small></span><div className="counter"><button type="button" aria-label={`Kurangi ${key === "adults" ? "orang dewasa" : "anak"}`} onClick={() => updatePreference(key, Math.max(0, preferences[key] - 1))}>−</button><output>{preferences[key]}</output><button type="button" aria-label={`Tambah ${key === "adults" ? "orang dewasa" : "anak"}`} onClick={() => updatePreference(key, Math.min(30, preferences[key] + 1))}>+</button></div></div>)}
+          <div className="portion-total"><span>Perkiraan setara porsi dewasa</span><strong>{(preferences.adults + preferences.children * 0.65).toFixed(2).replace(".", ",")}</strong></div>
+        </>;
+      case 3:
+        return <>
+          <p className="step-kicker">04 / Waktu makan</p><h2>Kapan menu disiapkan?</h2>
+          <p className="step-description">Pilih waktu makan yang ingin masuk ke jadwal.</p>
+          <ToggleChips options={MEAL_TIMES} selected={preferences.mealTimes} onToggle={(value) => togglePreference("mealTimes", value)} />
+        </>;
+      case 4:
+        return <>
+          <p className="step-kicker">05 / Hari memasak</p><h2>Pilih hari memasak</h2>
+          <p className="step-description">Jadwal hanya dibuat untuk hari yang dipilih.</p>
+          <div className="chip-list quick-days">
+            {[["Semua hari", DAYS], ["Hari kerja", DAYS.slice(0, 5)], ["Akhir pekan", DAYS.slice(5)]].map(([label, days]) => <button key={label as string} type="button" className="choice-chip" onClick={() => updatePreference("days", days as string[])}>{label as string}</button>)}
+          </div>
+          <ToggleChips options={DAYS} selected={preferences.days} onToggle={(value) => togglePreference("days", value)} />
+        </>;
+      case 5:
+        return <>
+          <p className="step-kicker">06 / Alat masak</p><h2>Alat yang tersedia di dapur</h2>
+          <p className="step-description">Menu akan memakai alat yang dipilih. Ganti foto di <code>public/images/alat/</code> kapan saja.</p>
+          <div className="tool-grid">{COOKING_TOOLS.map((tool) => <ToolCard key={tool.id} tool={tool} selected={preferences.cookingTools.includes(tool.id)} onClick={() => togglePreference("cookingTools", tool.id)} />)}
+            {preferences.customTools.map((tool, index) => <ToolCard key={`${tool.name}-${index}`} tool={{ id: `custom-${index}`, name: tool.name, image: tool.image || "" }} selected={preferences.cookingTools.includes(`custom-${index}`)} onClick={() => togglePreference("cookingTools", `custom-${index}`)} />)}
+          </div>
+          <div className="custom-tool">
+            <div><h3>Tambah alat dengan foto</h3><p>Foto hanya dipakai di sesi browser ini.</p></div>
+            <div className="inline-form"><label className="button button-outline upload-label"><Plus size={16} aria-hidden="true" />Pilih foto<input ref={fileInput} type="file" accept="image/*" className="visually-hidden" onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (!file) return;
+              if (file.size > 2_000_000) { setError("Ukuran foto maksimal 2 MB."); return; }
+              const reader = new FileReader();
+              reader.onload = () => setManualToolImage(String(reader.result || ""));
+              reader.onerror = () => setError("Foto tidak bisa dibaca. Pilih file lain.");
+              reader.readAsDataURL(file);
+            }} /></label><input aria-label="Nama alat masak" value={manualToolName} onChange={(event) => setManualToolName(event.target.value)} placeholder="Nama alat" /><button className="button button-primary" type="button" onClick={() => {
+              const next = [...preferences.customTools, { name: manualToolName.trim(), image: manualToolImage }];
+              setPreferences((current) => ({ ...current, customTools: next, cookingTools: [...current.cookingTools, `custom-${next.length - 1}`] }));
+              setManualToolName(""); setManualToolImage("");
+              if (fileInput.current) fileInput.current.value = "";
+            }} disabled={!manualToolName.trim() || !manualToolImage}>Simpan alat</button></div>
+            {manualToolImage && <Image src={manualToolImage} alt={`Pratinjau ${manualToolName || "foto alat masak"}`} width={100} height={75} unoptimized className="upload-preview" />}
+          </div>
+        </>;
+      case 6:
+        return <>
+          <p className="step-kicker">07 / Pola makan</p><h2>Ada pola makan tertentu?</h2>
+          <p className="step-description">Pilihan ini membantu menyaring ide menu. Tetap periksa label bahan saat berbelanja.</p>
+          <ToggleChips options={DIETS} selected={preferences.diets} onToggle={(value) => togglePreference("diets", value)} />
+        </>;
+      case 7:
+        return <>
+          <p className="step-kicker">08 / Gaya memasak</p><h2>Menu seperti apa yang disukai?</h2>
+          <p className="step-description">Pilih suasana memasak yang cocok untuk rutinitas rumah.</p>
+          <ToggleChips options={COOKING_VIBES} selected={preferences.cookingVibes} onToggle={(value) => togglePreference("cookingVibes", value)} />
+        </>;
+      case 8:
+        return <>
+          <p className="step-kicker">09 / Kalori</p><h2>Gunakan target kalori?</h2>
+          <p className="step-description">Angka kalori dari AI adalah perkiraan, bukan saran medis.</p>
+          <div className="calorie-options">
+            <button type="button" className={`calorie-card ${preferences.calorieTarget === null ? "is-selected" : ""}`} aria-pressed={preferences.calorieTarget === null} onClick={() => updatePreference("calorieTarget", null)}><strong>No target</strong><span>Bebas dari target harian</span></button>
+            <button type="button" className={`calorie-card ${preferences.calorieTarget !== null ? "is-selected" : ""}`} aria-pressed={preferences.calorieTarget !== null} onClick={() => updatePreference("calorieTarget", preferences.calorieTarget ?? 2_000)}><strong>Punya target</strong><span>Tentukan kkal per hari per dewasa</span></button>
+          </div>
+          {preferences.calorieTarget !== null && <><label htmlFor="calories" className="field-label">Target kalori harian per orang dewasa</label><input id="calories" className="text-input" type="number" min={500} max={10_000} value={preferences.calorieTarget} onChange={(event) => updatePreference("calorieTarget", Number(event.target.value))} /><div className="chip-list">{CALORIE_PRESETS.map((value) => <button type="button" key={value} className={`choice-chip ${preferences.calorieTarget === value ? "is-selected" : ""}`} onClick={() => updatePreference("calorieTarget", value)}>{value.toLocaleString("id-ID")} kkal</button>)}</div></>}
+        </>;
+      default:
+        return <>
+          <p className="step-kicker">10 / Bahan dapur</p><h2>Atur bahan untuk menu</h2>
+          <p className="step-description">Bahan alergi dan tidak disukai akan ditandai supaya tidak ikut dipilih sebagai stok dapur.</p>
+          <div className="tab-row ingredient-tabs">
+            <button type="button" className={ingredientTab === "dislikedIngredients" ? "active" : ""} onClick={() => setIngredientTab("dislikedIngredients")}>Bahan tidak disukai <span>{preferences.dislikedIngredients.length}</span></button>
+            <button type="button" className={ingredientTab === "pantryIngredients" ? "active" : ""} onClick={() => setIngredientTab("pantryIngredients")}>Bahan yang sudah ada <span>{preferences.pantryIngredients.length}</span></button>
+          </div>
+          {(ingredientTab === "dislikedIngredients" ? preferences.dislikedIngredients : preferences.pantryIngredients).length > 0 && <div className="selected-ingredients" aria-label="Bahan terpilih">{(ingredientTab === "dislikedIngredients" ? preferences.dislikedIngredients : preferences.pantryIngredients).map((item) => <button key={item} type="button" className="selected-ingredient" onClick={() => toggleIngredient(item)}>{item}<X size={13} aria-hidden="true" /></button>)}</div>}
+          {ingredientTab === "pantryIngredients" && preferences.allergies.length > 0 && <p className="warning-note"><CircleAlert size={16} aria-hidden="true" /> Pilihan alergi ({preferences.allergies.join(", ")}) tidak bisa ditambahkan ke stok.</p>}
+          <label htmlFor="ingredient-search" className="field-label">Cari semua bahan</label>
+          <div className="search-field"><Search size={17} aria-hidden="true" /><input id="ingredient-search" value={ingredientSearch} onChange={(event) => setIngredientSearch(event.target.value)} placeholder="Ketik nama bahan..." /></div>
+          <div className="category-row" aria-label="Filter kategori">{categories.map((item) => {
+            const selectedItems = ingredientTab === "dislikedIngredients" ? preferences.dislikedIngredients : preferences.pantryIngredients;
+            const count = item === "Semua" ? selectedItems.length : INGREDIENT_DATABASE.filter((group) => group.category === item).flatMap((group) => group.items).filter((name) => selectedItems.includes(name)).length;
+            return <button key={item} type="button" className={category === item ? "active" : ""} onClick={() => setCategory(item)}>{item}{item !== "Semua" && <span> {count}</span>}</button>;
+          })}</div>
+          <div className="ingredient-groups">{filteredGroups.map((group) => {
+            const groupKey = `${group.category}-${group.subcategory}`;
+            const count = group.items.filter((item) => (ingredientTab === "dislikedIngredients" ? preferences.dislikedIngredients : preferences.pantryIngredients).includes(item)).length;
+            return <details key={groupKey} open={Boolean(ingredientSearch) || openGroup === groupKey} onToggle={(event) => { if ((event.currentTarget as HTMLDetailsElement).open) setOpenGroup(groupKey); }} className="ingredient-group">
+              <summary>{group.subcategory}<span>{count}<ChevronDown size={16} aria-hidden="true" /></span></summary>
+              <div className="ingredient-chip-list">{group.visibleItems.map((item) => {
+                const restricted = ingredientTab === "pantryIngredients" && isRestricted(item, preferences);
+                const selected = (ingredientTab === "dislikedIngredients" ? preferences.dislikedIngredients : preferences.pantryIngredients).includes(item);
+                return <button key={item} type="button" disabled={restricted} title={restricted ? "Bahan ini ditandai sebagai alergi atau tidak disukai" : undefined} className={`ingredient-chip ${selected ? "is-selected" : ""} ${restricted ? "is-restricted" : ""}`} aria-pressed={selected} onClick={() => toggleIngredient(item)}>{item}{restricted && <CircleAlert size={12} aria-hidden="true" />}</button>;
+              })}</div>
+            </details>;
+          })}</div>
+          <label htmlFor="manual-ingredient" className="field-label">Tambah bahan lain</label>
+          <div className="inline-form"><input id="manual-ingredient" value={manualIngredient} onChange={(event) => setManualIngredient(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); addManualIngredient(); } }} placeholder="Tulis nama bahan" /><button type="button" className="button button-outline" onClick={addManualIngredient}><Plus size={16} aria-hidden="true" />Tambah</button></div>
+        </>;
+    }
+  };
+
+  const renderDashboard = () => {
+    if (!plan) return null;
+    return <ResultsDashboard>
+      <div className="dashboard-heading">
+        <div><p className="eyebrow">Rencana dapur</p><h1>Menu untuk minggu ini</h1><p className="muted-copy">{plan.mode === "demo" ? "Contoh tampilan. Menu dan harga bukan rekomendasi atau harga pasar." : "Harga dan kalori adalah perkiraan AI, periksa kembali sebelum berbelanja."}</p></div>
+        <div className="dashboard-actions"><button type="button" className="button button-outline" onClick={() => setView("wizard")}><ArrowLeft size={16} aria-hidden="true" />Ubah preferensi</button><button type="button" className="button button-outline" onClick={() => window.print()}><Printer size={16} aria-hidden="true" />Cetak / Simpan PDF</button></div>
+      </div>
+      {plan.mode === "demo" && <div className="demo-banner"><Sparkles size={17} aria-hidden="true" /><span><strong>Mode demo</strong> Aktifkan Gemini API untuk menu dan pencarian referensi yang dibuat sesuai preferensi.</span></div>}
+      <section className="metric-row" aria-label="Ringkasan rencana">
+        <article className="metric-card"><span>Belanja / anggaran</span><strong>{rupiah(plan.estimatedTotal)}</strong><small>dari {rupiah(plan.budget)}</small></article>
+        <article className="metric-card"><span>Sisa anggaran</span><strong className={plan.remainingBudget < 0 ? "negative" : ""}>{rupiah(plan.remainingBudget)}</strong><small>setelah estimasi belanja</small></article>
+        <article className="metric-card"><span>Rata-rata kalori</span><strong>{plan.averageCaloriesPerDay.toLocaleString("id-ID")}</strong><small>kkal per hari, perkiraan</small></article>
+        <article className="metric-card"><span>Menu terjadwal</span><strong>{plan.recipes.length}</strong><small>untuk {preferences.days.length} hari</small></article>
+      </section>
+      <nav className="tab-row dashboard-tabs" aria-label="Bagian rencana">
+        <button type="button" className={activeTab === "schedule" ? "active" : ""} onClick={() => setActiveTab("schedule")}><CalendarDays size={16} aria-hidden="true" />Jadwal menu</button>
+        <button type="button" className={activeTab === "shopping" ? "active" : ""} onClick={() => setActiveTab("shopping")}><ShoppingBasket size={16} aria-hidden="true" />Daftar belanja <span>{plan.shoppingList.length}</span></button>
+        <button type="button" className={activeTab === "tips" ? "active" : ""} onClick={() => setActiveTab("tips")}><Utensils size={16} aria-hidden="true" />Catatan & tips</button>
+      </nav>
+      {activeTab === "schedule" && <MealScheduleTab recipes={plan.recipes} days={preferences.days} day={dayFilter} onDayChange={setDayFilter} onOpenRecipe={setSelectedRecipe} formatCurrency={rupiah} />}
+      {activeTab === "shopping" && <ShoppingListTab plan={plan} preferences={preferences} onPlanChange={setPlan} formatCurrency={rupiah} />}
+      {activeTab === "tips" && <TipsTab plan={plan} />}
+    </ResultsDashboard>;
+  };
+
+  if (view === "dashboard" && plan) return <>
+    {renderDashboard()}
+    {selectedRecipe && <RecipeModal recipe={selectedRecipe} onClose={() => setSelectedRecipe(null)} formatCurrency={rupiah} />}
+  </>;
+
+  return <div className="app-shell">
+    <header className="topbar"><Link className="wordmark" href="/" aria-label="ite.food, beranda">ite<span>.</span>food</Link><nav className="top-links" aria-label="Navigasi"><span>Perencana menu</span><button type="button" className="button button-text" onClick={() => setConfirmReset(true)}><RotateCcw size={15} aria-hidden="true" />Reset</button></nav></header>
+    <main className="planner">
+      <ProgressBar steps={STEPS} currentStep={step} onStepChange={setStep} />
+      <MobileSummaryStrip budget={preferences.budget} open={summaryOpen} onToggle={() => setSummaryOpen(!summaryOpen)} formatCurrency={rupiah} />
+      <div className="planner-grid">
+        <section className="step-panel" aria-live="polite">
+          {renderStep()}
+          {error && <p className="error-message" role="alert"><CircleAlert size={16} aria-hidden="true" />{error}</p>}
+          {storageMessage && <p className="inline-status" role="status">{storageMessage}</p>}
+          <div className="step-actions"><button type="button" className="button button-outline" disabled={step === 0} onClick={() => setStep(Math.max(0, step - 1))}><ArrowLeft size={16} aria-hidden="true" />Kembali</button>{step < 9 ? <button type="button" className="button button-primary ts-button" onClick={() => setStep(Math.min(9, step + 1))}>Lanjutkan<ArrowRight size={16} aria-hidden="true" /></button> : <button type="button" className="button button-primary ts-button" disabled={loading || !isHydrated || preferences.days.length === 0 || preferences.mealTimes.length === 0 || preferences.adults + preferences.children === 0} onClick={generatePlan}>{loading ? "Menyusun menu..." : "Susun rencana menu"}<Sparkles size={16} aria-hidden="true" /></button>}</div>
+        </section>
+        <SummarySidebar preferences={preferences} open={summaryOpen} onExample={fillExample} onReset={() => setConfirmReset(true)} formatCurrency={rupiah} />
+      </div>
+    </main>
+    <footer className="site-footer"><span>ite.food</span><span>Rencana masak yang bisa kamu sesuaikan.</span></footer>
+    {confirmReset && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setConfirmReset(false); }}><section className="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="reset-title" tabIndex={-1}><button type="button" className="icon-button modal-close" aria-label="Tutup konfirmasi" onClick={() => setConfirmReset(false)}><X size={18} aria-hidden="true" /></button><div className="confirm-icon"><RotateCcw size={21} aria-hidden="true" /></div><h2 id="reset-title">Hapus pilihan dan rencana?</h2><p>Preferensi dan daftar menu yang tersimpan di browser akan dihapus.</p><div className="modal-actions"><button type="button" className="button button-outline" onClick={() => setConfirmReset(false)}>Batal</button><button type="button" className="button button-danger" onClick={reset}>Ya, reset</button></div></section></div>}
+  </div>;
+}
