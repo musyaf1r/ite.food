@@ -76,7 +76,7 @@ export async function POST(request: Request) {
 
   try {
     const ai = new GoogleGenAI({ apiKey });
-    const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+    const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
     const prompt = `Susun rencana menu dan belanja rumahan untuk pasar Indonesia berdasarkan preferensi berikut:
 ${JSON.stringify(payload)}
 
@@ -125,8 +125,14 @@ Aturan keselamatan makanan: jangan gunakan bahan yang cocok dengan alergi atau d
     });
   } catch (error) {
     console.error("Gagal membuat rencana menu:", error);
-    return Response.json({
-      error: "Gemini gagal menyusun rencana. Periksa konfigurasi API lalu coba lagi.",
-    }, { status: 502 });
+    const rawMessage = error instanceof Error ? error.message : String(error);
+    const isQuotaError = rawMessage.includes("429") || rawMessage.includes("RESOURCE_EXHAUSTED") || rawMessage.toLowerCase().includes("quota");
+    const isNotFoundError = rawMessage.includes("404") || rawMessage.includes("NOT_FOUND");
+    const message = isQuotaError
+      ? "Kuota Gemini API habis (429). Periksa limit/billing di Google AI Studio, atau kosongkan GEMINI_API_KEY untuk mencoba mode demo."
+      : isNotFoundError
+        ? "Model Gemini tidak tersedia (404). Periksa GEMINI_MODEL di konfigurasi API."
+        : "Gemini gagal menyusun rencana. Periksa konfigurasi API lalu coba lagi.";
+    return Response.json({ error: message }, { status: 502 });
   }
 }

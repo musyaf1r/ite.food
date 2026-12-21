@@ -11,6 +11,8 @@
   },
   "dependencies": {
     "@google/genai": "^3.12.0",
+    "@prisma/client": "^6.19.3",
+    "bcryptjs": "^3.0.3",
     "lucide-react": "^1.94.0",
     "next": "16.5.1",
     "react": "19.3.1",
@@ -19,11 +21,13 @@
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
+    "@types/bcryptjs": "^2.4.6",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
+    "prisma": "^6.19.3",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
     "vite": "^7.3.8",

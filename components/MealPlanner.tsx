@@ -4,10 +4,10 @@ import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowLeft, ArrowRight, CalendarDays, Check, ChevronDown, CircleAlert,
-  CookingPot, Plus, Printer, RotateCcw, Search,
-  ShoppingBasket, Sparkles, Utensils, X,
+  CookingPot, History, LogIn, LogOut, Plus, Printer, RotateCcw, Search,
+  ShoppingBasket, Sparkles, User as UserIcon, Utensils, X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ALLERGIES, BUDGET_PRESETS, CALORIE_PRESETS, COOKING_VIBES, DAYS, DIETS, MEAL_TIMES } from "@/data/options";
 import { COOKING_TOOLS } from "@/data/cooking-tools";
 import { INGREDIENT_DATABASE } from "@/data/ingredients";
@@ -20,6 +20,8 @@ import TipsTab from "@/components/dashboard/TipsTab";
 import ProgressBar from "@/components/wizard/ProgressBar";
 import MobileSummaryStrip from "@/components/wizard/MobileSummaryStrip";
 import SummarySidebar from "@/components/wizard/SummarySidebar";
+import AuthModal, { type AuthUser } from "@/components/AuthModal";
+import HistoryModal from "@/components/HistoryModal";
 import type { MealPlan, MealPreferences, Recipe, ShoppingItem } from "@/types/meal-plan";
 
 // Reading this as: a menu-planning workspace for Indonesian home cooks, with ENERGY 2 / RHYTHM 2 / MOTION 1.
@@ -185,32 +187,165 @@ export default function MealPlanner() {
   const [selectedRecipe, setSelectedRecipe] = useState<Recipe | null>(null);
   const [dayFilter, setDayFilter] = useState("Semua hari");
   const [storageMessage, setStorageMessage] = useState("");
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [activePlanId, setActivePlanId] = useState<string | null>(null);
+  const skipNextPrefSync = useRef(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
+  const safeReadLocalJson = (key: string): unknown => {
     try {
-      const savedPreferences = localStorage.getItem(PREF_KEY);
-      if (savedPreferences) {
-        const parsed = JSON.parse(savedPreferences) as Partial<MealPreferences>;
-        // Hydrate after mount to keep server and client markup identical.
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setPreferences((current) => ({
-          ...current,
-          ...parsed,
-          customTools: (parsed.customTools ?? []).map(({ name }) => ({ name })),
-        }));
-      }
-      const savedPlan = localStorage.getItem(PLAN_KEY);
-      if (savedPlan) setPlan(demoShoppingState(JSON.parse(savedPlan) as MealPlan));
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : undefined;
     } catch {
-      setStorageMessage("Data tersimpan tidak bisa dibaca. Pilihan baru tetap bisa disimpan.");
-    } finally {
-      setIsHydrated(true);
+      return undefined;
+    }
+  };
+
+  const migrateLocalStorageToAccount = useCallback(async () => {
+    const localPreferences = safeReadLocalJson(PREF_KEY);
+    const localPlan = safeReadLocalJson(PLAN_KEY);
+    const localCheckedIds = safeReadLocalJson(SHOP_KEY);
+
+    if (localPreferences === undefined && localPlan === undefined) {
+      return null;
+    }
+
+    try {
+      const response = await fetch("/api/migrate-local", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          preferences: localPreferences,
+          plan: localPlan,
+          checkedIds: localCheckedIds,
+        }),
+      });
+      if (!response.ok) return null;
+      const result = await response.json() as {
+        ok?: boolean;
+        importedPreferences?: boolean;
+        importedPlanId?: string | null;
+      };
+      if (result.ok) {
+        if (localPreferences !== undefined) localStorage.removeItem(PREF_KEY);
+        if (localPlan !== undefined) {
+          localStorage.removeItem(PLAN_KEY);
+          localStorage.removeItem(SHOP_KEY);
+        }
+      }
+      return result;
+    } catch {
+      return null;
     }
   }, []);
 
+  const loadAccountData = useCallback(async () => {
+    const migration = await migrateLocalStorageToAccount();
+
+    try {
+      const prefResponse = await fetch("/api/preferences");
+      if (prefResponse.ok) {
+        const prefData = await prefResponse.json() as { preferences?: Partial<MealPreferences> | null };
+        if (prefData.preferences) {
+          skipNextPrefSync.current = true;
+          setPreferences((current) => ({
+            ...current,
+            ...prefData.preferences,
+            customTools: (prefData.preferences?.customTools ?? []).map(({ name }) => ({ name })),
+          }));
+        }
+      }
+    } catch {
+      // Keep current preferences if fetch fails.
+    }
+
+    if (migration?.importedPlanId) {
+      try {
+        const planResponse = await fetch(`/api/plans/${encodeURIComponent(migration.importedPlanId)}`);
+        if (planResponse.ok) {
+          const planData = await planResponse.json() as { plan?: { id: string; payload: MealPlan } };
+          if (planData.plan) {
+            setPlan(planData.plan.payload);
+            setActivePlanId(planData.plan.id);
+          }
+        }
+      } catch {
+        // Keep current plan if fetch fails.
+      }
+    }
+  }, [migrateLocalStorageToAccount]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const init = async () => {
+      try {
+        const meResponse = await fetch("/api/auth/me");
+        if (meResponse.ok) {
+          const meData = await meResponse.json() as { user?: AuthUser };
+          if (!cancelled && meData.user) {
+            setUser(meData.user);
+            await loadAccountData();
+            return;
+          }
+        }
+      } catch {
+        // Fall back to localStorage when offline or unauthenticated.
+      } finally {
+        if (!cancelled) setAuthChecked(true);
+      }
+
+      try {
+        const savedPreferences = localStorage.getItem(PREF_KEY);
+        if (savedPreferences) {
+          const parsed = JSON.parse(savedPreferences) as Partial<MealPreferences>;
+          // Hydrate after mount to keep server and client markup identical.
+          setPreferences((current) => ({
+            ...current,
+            ...parsed,
+            customTools: (parsed.customTools ?? []).map(({ name }) => ({ name })),
+          }));
+        }
+        const savedPlan = localStorage.getItem(PLAN_KEY);
+        if (savedPlan) setPlan(demoShoppingState(JSON.parse(savedPlan) as MealPlan));
+      } catch {
+        setStorageMessage("Data tersimpan tidak bisa dibaca. Pilihan baru tetap bisa disimpan.");
+      } finally {
+        if (!cancelled) setIsHydrated(true);
+      }
+    };
+
+    void init().finally(() => {
+      if (!cancelled) setIsHydrated(true);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [loadAccountData]);
+
   useEffect(() => {
     if (!isHydrated) return;
+    if (user) {
+      if (skipNextPrefSync.current) {
+        skipNextPrefSync.current = false;
+        return;
+      }
+      const timer = setTimeout(() => {
+        void fetch("/api/preferences", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ...preferences,
+            customTools: preferences.customTools.map(({ name }) => ({ name })),
+          }),
+        }).catch(() => undefined);
+      }, 500);
+      return () => clearTimeout(timer);
+    }
+
     try {
       localStorage.setItem(PREF_KEY, JSON.stringify({
         ...preferences,
@@ -221,10 +356,11 @@ export default function MealPlanner() {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setStorageMessage("Penyimpanan browser penuh. Hapus beberapa foto alat atau data situs.");
     }
-  }, [preferences, isHydrated]);
+  }, [preferences, isHydrated, user]);
 
   useEffect(() => {
     if (!isHydrated || !plan) return;
+    if (user) return;
     try {
       localStorage.setItem(PLAN_KEY, JSON.stringify(plan));
       localStorage.setItem(SHOP_KEY, JSON.stringify(plan.shoppingList.filter((item) => item.checked).map((item) => item.id)));
@@ -233,19 +369,21 @@ export default function MealPlanner() {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setStorageMessage("Daftar belum tersimpan karena penyimpanan browser penuh.");
     }
-  }, [plan, isHydrated]);
+  }, [plan, isHydrated, user]);
 
   useEffect(() => {
-    if (!confirmReset && !selectedRecipe) return;
+    if (!confirmReset && !selectedRecipe && !authOpen && !historyOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setConfirmReset(false);
         setSelectedRecipe(null);
+        setAuthOpen(false);
+        setHistoryOpen(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [confirmReset, selectedRecipe]);
+  }, [confirmReset, selectedRecipe, authOpen, historyOpen]);
 
   const categories = useMemo(() => ["Semua", ...new Set(INGREDIENT_DATABASE.map((group) => group.category))], []);
   const filteredGroups = useMemo(() => INGREDIENT_DATABASE.filter((group) =>
@@ -302,11 +440,90 @@ export default function MealPlanner() {
   const reset = () => {
     setPreferences(initialPreferences);
     setPlan(null);
+    setActivePlanId(null);
     setStep(0);
     setView("wizard");
     setConfirmReset(false);
     localStorage.removeItem(PLAN_KEY);
     localStorage.removeItem(SHOP_KEY);
+  };
+
+  const persistGeneratedPlan = async (nextPlan: MealPlan) => {
+    if (!user) return;
+    try {
+      const response = await fetch("/api/plans", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          plan: nextPlan,
+          preferences: {
+            ...preferences,
+            customTools: preferences.customTools.map(({ name }) => ({ name })),
+          },
+        }),
+      });
+      if (response.ok) {
+        const saved = await response.json() as { plan?: { id: string } };
+        if (saved.plan?.id) setActivePlanId(saved.plan.id);
+      }
+    } catch {
+      setStorageMessage("Rencana dibuat, tetapi gagal disimpan ke akun.");
+    }
+  };
+
+  const handlePlanChange = (nextPlan: MealPlan) => {
+    setPlan(nextPlan);
+    if (user && activePlanId) {
+      void fetch(`/api/plans/${encodeURIComponent(activePlanId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ shoppingList: nextPlan.shoppingList }),
+      }).catch(() => {
+        setStorageMessage("Perubahan daftar belanja gagal disimpan ke akun.");
+      });
+    }
+  };
+
+  const handleOpenSavedPlan = async (planId: string) => {
+    const response = await fetch(`/api/plans/${encodeURIComponent(planId)}`);
+    const data = await response.json() as {
+      plan?: { id: string; payload: MealPlan; preferencesSnapshot?: Partial<MealPreferences> | null };
+      error?: string;
+    };
+    if (!response.ok || !data.plan) {
+      throw new Error(data.error || "Rencana tidak ditemukan.");
+    }
+    if (data.plan.preferencesSnapshot) {
+      skipNextPrefSync.current = true;
+      setPreferences((current) => ({
+        ...current,
+        ...data.plan?.preferencesSnapshot,
+        customTools: (data.plan?.preferencesSnapshot?.customTools ?? []).map(({ name }) => ({ name })),
+      }));
+    }
+    setPlan(data.plan.payload);
+    setActivePlanId(data.plan.id);
+    setDayFilter("Semua hari");
+    setView("dashboard");
+    setActiveTab("schedule");
+  };
+
+  const handlePlanDeleted = (planId: string) => {
+    if (activePlanId === planId) {
+      setActivePlanId(null);
+      setPlan(null);
+      setView("wizard");
+    }
+  };
+
+  const handleLogout = async () => {
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
+    setUser(null);
+    setActivePlanId(null);
+    setPlan(null);
+    setPreferences(initialPreferences);
+    setView("wizard");
+    setStep(0);
   };
 
   const generatePlan = async () => {
@@ -323,9 +540,12 @@ export default function MealPlanner() {
       });
       const result = await response.json() as MealPlan & { error?: string; mode?: string };
       if (response.status === 503 && result.mode === "demo") {
-        setPlan(makeDemoPlan(preferences));
+        const demoPlan = makeDemoPlan(preferences);
+        setPlan(demoPlan);
+        setActivePlanId(null);
         setView("dashboard");
         setActiveTab("schedule");
+        await persistGeneratedPlan(demoPlan);
         return;
       }
       if (!response.ok) throw new Error(result.error || "Rencana belum bisa dibuat.");
@@ -334,8 +554,10 @@ export default function MealPlanner() {
         shoppingList: result.shoppingList.map((item) => ({ ...item, checked: false })),
       };
       setPlan(nextPlan);
+      setActivePlanId(null);
       setView("dashboard");
       setActiveTab("schedule");
+      await persistGeneratedPlan(nextPlan);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Terjadi kesalahan saat menyusun menu.");
     } finally {
@@ -495,7 +717,11 @@ export default function MealPlanner() {
     return <ResultsDashboard>
       <div className="dashboard-heading">
         <div><p className="eyebrow">Rencana dapur</p><h1>Menu untuk minggu ini</h1><p className="muted-copy">{plan.mode === "demo" ? "Contoh tampilan. Menu dan harga bukan rekomendasi atau harga pasar." : "Harga dan kalori adalah perkiraan AI, periksa kembali sebelum berbelanja."}</p></div>
-        <div className="dashboard-actions"><button type="button" className="button button-outline" onClick={() => setView("wizard")}><ArrowLeft size={16} aria-hidden="true" />Ubah preferensi</button><button type="button" className="button button-outline" onClick={() => window.print()}><Printer size={16} aria-hidden="true" />Cetak / Simpan PDF</button></div>
+        <div className="dashboard-actions">
+          {user && <button type="button" className="button button-outline" onClick={() => setHistoryOpen(true)}><History size={16} aria-hidden="true" />Riwayat</button>}
+          <button type="button" className="button button-outline" onClick={() => setView("wizard")}><ArrowLeft size={16} aria-hidden="true" />Ubah preferensi</button>
+          <button type="button" className="button button-outline" onClick={() => window.print()}><Printer size={16} aria-hidden="true" />Cetak / Simpan PDF</button>
+        </div>
       </div>
       {plan.mode === "demo" && <div className="demo-banner"><Sparkles size={17} aria-hidden="true" /><span><strong>Mode demo</strong> Aktifkan Gemini API untuk menu dan pencarian referensi yang dibuat sesuai preferensi.</span></div>}
       <section className="metric-row" aria-label="Ringkasan rencana">
@@ -510,7 +736,7 @@ export default function MealPlanner() {
         <button type="button" className={activeTab === "tips" ? "active" : ""} onClick={() => setActiveTab("tips")}><Utensils size={16} aria-hidden="true" />Catatan & tips</button>
       </nav>
       {activeTab === "schedule" && <MealScheduleTab recipes={plan.recipes} days={preferences.days} day={dayFilter} onDayChange={setDayFilter} onOpenRecipe={setSelectedRecipe} formatCurrency={rupiah} />}
-      {activeTab === "shopping" && <ShoppingListTab plan={plan} preferences={preferences} onPlanChange={setPlan} formatCurrency={rupiah} />}
+      {activeTab === "shopping" && <ShoppingListTab plan={plan} preferences={preferences} onPlanChange={handlePlanChange} formatCurrency={rupiah} />}
       {activeTab === "tips" && <TipsTab plan={plan} />}
     </ResultsDashboard>;
   };
@@ -518,10 +744,29 @@ export default function MealPlanner() {
   if (view === "dashboard" && plan) return <>
     {renderDashboard()}
     {selectedRecipe && <RecipeModal recipe={selectedRecipe} onClose={() => setSelectedRecipe(null)} formatCurrency={rupiah} />}
+    {historyOpen && user && <HistoryModal activePlanId={activePlanId} formatCurrency={rupiah} onClose={() => setHistoryOpen(false)} onOpenPlan={handleOpenSavedPlan} onPlanDeleted={handlePlanDeleted} />}
   </>;
 
   return <div className="app-shell">
-    <header className="topbar"><Link className="wordmark" href="/" aria-label="ite.food, beranda">ite<span>.</span>food</Link><nav className="top-links" aria-label="Navigasi"><span>Perencana menu</span><button type="button" className="button button-text" onClick={() => setConfirmReset(true)}><RotateCcw size={15} aria-hidden="true" />Reset</button></nav></header>
+    <header className="topbar">
+      <Link className="wordmark" href="/" aria-label="ite.food, beranda">ite<span>.</span>food</Link>
+      <nav className="top-links" aria-label="Navigasi">
+        <span>Perencana menu</span>
+        {user ? (
+          <>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 5, color: "var(--ink)", fontWeight: 600 }}>
+              <UserIcon size={14} aria-hidden="true" />
+              {user.name}
+            </span>
+            <button type="button" className="button button-text" onClick={() => setHistoryOpen(true)}><History size={15} aria-hidden="true" />Riwayat</button>
+            <button type="button" className="button button-text" onClick={() => void handleLogout()}><LogOut size={15} aria-hidden="true" />Keluar</button>
+          </>
+        ) : authChecked ? (
+          <button type="button" className="button button-text" onClick={() => setAuthOpen(true)}><LogIn size={15} aria-hidden="true" />Masuk / Daftar</button>
+        ) : null}
+        <button type="button" className="button button-text" onClick={() => setConfirmReset(true)}><RotateCcw size={15} aria-hidden="true" />Reset</button>
+      </nav>
+    </header>
     <main className="planner">
       <ProgressBar steps={STEPS} currentStep={step} onStepChange={setStep} />
       <MobileSummaryStrip budget={preferences.budget} open={summaryOpen} onToggle={() => setSummaryOpen(!summaryOpen)} formatCurrency={rupiah} />
@@ -537,5 +782,7 @@ export default function MealPlanner() {
     </main>
     <footer className="site-footer"><span>ite.food</span><span>Rencana masak yang bisa kamu sesuaikan.</span></footer>
     {confirmReset && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setConfirmReset(false); }}><section className="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="reset-title" tabIndex={-1}><button type="button" className="icon-button modal-close" aria-label="Tutup konfirmasi" onClick={() => setConfirmReset(false)}><X size={18} aria-hidden="true" /></button><div className="confirm-icon"><RotateCcw size={21} aria-hidden="true" /></div><h2 id="reset-title">Hapus pilihan dan rencana?</h2><p>Preferensi dan daftar menu yang tersimpan di browser akan dihapus.</p><div className="modal-actions"><button type="button" className="button button-outline" onClick={() => setConfirmReset(false)}>Batal</button><button type="button" className="button button-danger" onClick={reset}>Ya, reset</button></div></section></div>}
+    {authOpen && <AuthModal onClose={() => setAuthOpen(false)} onSuccess={async (loggedInUser) => { setUser(loggedInUser); await loadAccountData(); }} />}
+    {historyOpen && user && <HistoryModal activePlanId={activePlanId} formatCurrency={rupiah} onClose={() => setHistoryOpen(false)} onOpenPlan={handleOpenSavedPlan} onPlanDeleted={handlePlanDeleted} />}
   </div>;
 }
