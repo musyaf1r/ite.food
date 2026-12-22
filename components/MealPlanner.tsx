@@ -13,6 +13,7 @@ import { COOKING_TOOLS } from "@/data/cooking-tools";
 import { INGREDIENT_DATABASE } from "@/data/ingredients";
 import { isRestrictedIngredient } from "@/lib/ingredient-safety";
 import MealScheduleTab from "@/components/dashboard/MealScheduleTab";
+import RecipeSuggestionsTab from "@/components/dashboard/RecipeSuggestionsTab";
 import RecipeModal from "@/components/dashboard/RecipeModal";
 import ResultsDashboard from "@/components/dashboard/ResultsDashboard";
 import ShoppingListTab from "@/components/dashboard/ShoppingListTab";
@@ -183,7 +184,7 @@ export default function MealPlanner() {
   const [manualIngredient, setManualIngredient] = useState("");
   const [manualToolName, setManualToolName] = useState("");
   const [manualToolImage, setManualToolImage] = useState("");
-  const [activeTab, setActiveTab] = useState<"schedule" | "shopping" | "tips">("schedule");
+  const [activeTab, setActiveTab] = useState<"schedule" | "shopping" | "tips" | "recipes">("schedule");
   const [selectedRecipe, setSelectedRecipe] = useState<Recipe | null>(null);
   const [dayFilter, setDayFilter] = useState("Semua hari");
   const [storageMessage, setStorageMessage] = useState("");
@@ -723,7 +724,7 @@ export default function MealPlanner() {
           <button type="button" className="button button-outline" onClick={() => window.print()}><Printer size={16} aria-hidden="true" />Cetak / Simpan PDF</button>
         </div>
       </div>
-      {plan.mode === "demo" && <div className="demo-banner"><Sparkles size={17} aria-hidden="true" /><span><strong>Mode demo</strong> Aktifkan Gemini API untuk menu dan pencarian referensi yang dibuat sesuai preferensi.</span></div>}
+      {plan.mode === "demo" && <div className="demo-banner"><Sparkles size={17} aria-hidden="true" /><span><strong>Mode demo</strong> Menu AI memerlukan Gemini. Rekomendasi resep gratis tersedia di tab Resep.</span></div>}
       <section className="metric-row" aria-label="Ringkasan rencana">
         <article className="metric-card"><span>Belanja / anggaran</span><strong>{rupiah(plan.estimatedTotal)}</strong><small>dari {rupiah(plan.budget)}</small></article>
         <article className="metric-card"><span>Sisa anggaran</span><strong className={plan.remainingBudget < 0 ? "negative" : ""}>{rupiah(plan.remainingBudget)}</strong><small>setelah estimasi belanja</small></article>
@@ -734,10 +735,12 @@ export default function MealPlanner() {
         <button type="button" className={activeTab === "schedule" ? "active" : ""} onClick={() => setActiveTab("schedule")}><CalendarDays size={16} aria-hidden="true" />Jadwal menu</button>
         <button type="button" className={activeTab === "shopping" ? "active" : ""} onClick={() => setActiveTab("shopping")}><ShoppingBasket size={16} aria-hidden="true" />Daftar belanja <span>{plan.shoppingList.length}</span></button>
         <button type="button" className={activeTab === "tips" ? "active" : ""} onClick={() => setActiveTab("tips")}><Utensils size={16} aria-hidden="true" />Catatan & tips</button>
+        <button type="button" className={activeTab === "recipes" ? "active" : ""} onClick={() => setActiveTab("recipes")}><Search size={16} aria-hidden="true" />Resep</button>
       </nav>
       {activeTab === "schedule" && <MealScheduleTab recipes={plan.recipes} days={preferences.days} day={dayFilter} onDayChange={setDayFilter} onOpenRecipe={setSelectedRecipe} formatCurrency={rupiah} />}
       {activeTab === "shopping" && <ShoppingListTab plan={plan} preferences={preferences} onPlanChange={handlePlanChange} formatCurrency={rupiah} />}
       {activeTab === "tips" && <TipsTab plan={plan} />}
+      <RecipeSuggestionsTab preferences={preferences} hidden={activeTab !== "recipes"} />
     </ResultsDashboard>;
   };
 

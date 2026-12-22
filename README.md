@@ -6,33 +6,35 @@ Perencana menu masak dan daftar belanja berbasis Next.js App Router, TypeScript,
 
 ## Setup Database
 
-Aplikasi menggunakan MySQL sebagai database dan Prisma ORM untuk mengelola data.
+Aplikasi menggunakan PostgreSQL di Neon sebagai database dan Prisma ORM untuk mengelola data.
 
-1. Jalankan MySQL melalui Laragon atau MySQL Server.
-2. Buat database dengan nama `ite_food`.
-3. Salin `.env.example` menjadi `.env.local`.
-4. Atur konfigurasi database:
+1. Buat file `.env.local` di root proyek.
+2. Dari Neon Console, buka **Connect** dan salin dua connection string untuk database baru.
+3. Isi `DATABASE_URL` dengan connection string pooled (hostname berisi `-pooler`) dan `DIRECT_URL` dengan connection string direct/unpooled.
 
 ```env
-DATABASE_URL="mysql://root:@127.0.0.1:3306/ite_food"
+DATABASE_URL="postgresql://USER:PASSWORD@ENDPOINT-pooler.REGION.aws.neon.tech/DATABASE?sslmode=require"
+DIRECT_URL="postgresql://USER:PASSWORD@ENDPOINT.REGION.aws.neon.tech/DATABASE?sslmode=require"
 GEMINI_API_KEY="your_gemini_api_key"
 GEMINI_MODEL="gemini-3.5-flash-lite"
 ```
 
-Sesuaikan username, password, host, dan port database dengan konfigurasi lokal masing-masing.
+Jangan commit atau bagikan connection string. Jika password memiliki karakter khusus, encode sesuai aturan URL.
 
 `GEMINI_API_KEY` digunakan untuk fitur pembuatan menu berbasis AI. Tanpa API key atau ketika layanan AI tidak tersedia, aplikasi dapat menggunakan mode demo sesuai implementasinya.
 
 ## Instalasi dan Migrasi Prisma
 
-Setelah database dibuat dan konfigurasi `.env.local` selesai, jalankan:
+Setelah mengisi kedua connection string, jalankan:
 
 ```bash
+npm install
 npx prisma migrate deploy
 npx prisma generate
 ```
 
-Perintah tersebut digunakan untuk menerapkan migrasi database dan menghasilkan Prisma Client.
+Migrasi membuat tabel pada database Neon yang baru. Data dari Laragon/MySQL tidak dipindahkan otomatis.
+Neon sekarang menjadi database bersama proyek; anggota tim perlu mengatur connection string Neon yang sama di lingkungan lokal masing-masing. Migrasi MySQL lama tidak digunakan lagi.
 
 ## Fitur Aplikasi
 
@@ -43,7 +45,7 @@ Perintah tersebut digunakan untuk menerapkan migrasi database dan menghasilkan P
 - **Meal Preferences:** Menyimpan preferensi pengguna.
 - **Meal Plan History:** Menyimpan dan melihat riwayat rencana menu.
 - **Shopping List:** Mengelola daftar belanja dan status barang.
-- **Data Persistence:** Menyimpan data pengguna dan rencana menu menggunakan MySQL.
+- **Data Persistence:** Menyimpan data pengguna dan rencana menu menggunakan Neon PostgreSQL.
 
 ## Pengujian
 
@@ -62,7 +64,7 @@ npm run build
 - TypeScript
 - React
 - Tailwind CSS
-- MySQL
+- Neon PostgreSQL
 - Prisma ORM
 - Google Gemini API
 - Zod
@@ -70,15 +72,21 @@ npm run build
 
 ## Catatan Penyimpanan Data
 
-Pengguna yang login dapat menyimpan preferensi dan riwayat rencana menu ke database MySQL.
+Pengguna yang login dapat menyimpan preferensi dan riwayat rencana menu ke Neon PostgreSQL.
 
 Pilihan wizard dan data lokal juga dapat menggunakan `localStorage` untuk mendukung pengalaman pengguna di browser dan proses migrasi data lokal.
 
 1. Pasang dependency dengan `npm install`.
-2. Salin `.env.example` menjadi `.env.local`, lalu isi `GEMINI_API_KEY`. `GEMINI_MODEL` bisa diganti sesuai model Gemini yang tersedia.
+2. Buat `.env.local` dan isi `DATABASE_URL`, `DIRECT_URL`, serta `GEMINI_API_KEY`. `GEMINI_MODEL` bisa diganti sesuai model Gemini yang tersedia.
 3. Jalankan `npm run dev`, lalu buka `http://localhost:3000`.
 
 Tanpa `GEMINI_API_KEY`, tombol susun menu memakai mode demo. Data demo ditandai di dashboard dan bukan rekomendasi atau harga pasar.
+
+## Rekomendasi resep gratis
+
+Tab **Resep** mencari resep dari bahan dapur yang dipilih menggunakan TheMealDB. API memakai test key publik `1`, sehingga tidak perlu menambahkan API key ke `.env.local`. Versi gratis mencari berdasarkan satu bahan per permintaan; aplikasi membatasi pencarian hingga tiga bahan yang didukung dan menyaring daftar bahan berdasarkan alergi serta bahan yang tidak disukai.
+
+TheMealDB tidak menyediakan harga atau informasi kalori untuk hasil resep, dan katalog dapat berbahasa Inggris. Selalu periksa sumber resep, terutama untuk alergi. Dokumentasi TheMealDB menyatakan test key ditujukan untuk pengembangan atau penggunaan edukasi; aplikasi yang dirilis publik di app store memerlukan supporter key.
 
 ## Foto alat masak
 

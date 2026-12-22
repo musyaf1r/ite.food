@@ -189,6 +189,25 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .dashboard-tabs { margin-bottom: 20px; }
 .dashboard-tabs button { min-height: 50px; }
 .dashboard-section { min-height: 270px; padding: 24px; border: 1px solid var(--border); border-radius: 12px; background: #fff; }
+.suggestion-note { max-width: 780px; margin: 0 0 16px; padding: 10px 12px; border-radius: 4px; background: var(--soft-sage); color: var(--sage-dark); font-size: 12px; }
+.suggestion-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 12px; }
+.suggestion-actions .field-hint { margin: 0; }
+.suggestion-status { color: var(--muted); font-size: 13px; }
+.suggestion-list { margin-top: 8px; border-top: 1px solid var(--border); }
+.suggestion-item { padding: 17px 2px; border-bottom: 1px solid var(--border); }
+.suggestion-item h3 { margin: 0; font-size: 16px; line-height: 1.35; }
+.suggestion-meta, .suggestion-match { margin: 5px 0 0; color: var(--muted); font-size: 12px; }
+.suggestion-match strong { color: var(--ink); }
+.suggestion-details { margin-top: 12px; }
+.suggestion-details summary { width: fit-content; color: var(--sage-dark); font-size: 12px; font-weight: 700; }
+.suggestion-detail-content { max-width: 760px; padding-top: 8px; }
+.suggestion-detail-content h4 { margin: 12px 0 5px; font-size: 13px; }
+.suggestion-detail-content ul, .suggestion-detail-content ol { margin: 0; padding-left: 20px; font-size: 12px; }
+.suggestion-detail-content li { padding: 3px 0; overflow-wrap: anywhere; }
+.suggestion-links { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+.suggestion-links a, .suggestion-attribution a { color: var(--sage-dark); font-size: 12px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.suggestion-attribution { margin: 16px 0 0; color: var(--muted); font-size: 11px; }
+/* Reason: a simple list keeps recipe ingredients readable without implying unavailable nutrition or price data. */
 .section-heading { display: flex; justify-content: space-between; align-items: center; gap: 20px; margin-bottom: 16px; }
 .section-heading h2 { font-size: 28px; }
 .section-heading p { margin: 5px 0 0; color: var(--muted); font-size: 12px; }
@@ -286,8 +305,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .metric-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 22px; }
   .metric-card { padding: 12px; }
   .metric-card strong { font-size: 22px; }
-  .dashboard-tabs { gap: 0; }
-  .dashboard-tabs button { flex: 1 1 auto; justify-content: center; gap: 5px; padding: 8px 5px; font-size: 10px; }
+  .dashboard-tabs { gap: 0; overflow-x: auto; }
+  .dashboard-tabs button { flex: 0 0 auto; justify-content: center; gap: 5px; padding: 8px 9px; font-size: 10px; white-space: nowrap; }
   .dashboard-section { padding: 17px 14px; }
   .section-heading { align-items: start; }
   .section-heading h2 { font-size: 26px; }

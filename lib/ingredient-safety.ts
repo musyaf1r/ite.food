@@ -1,15 +1,15 @@
 const allergenTerms: Record<string, string[]> = {
-  "Susu / dairy": ["susu", "keju", "mentega", "yogurt", "krim", "kefir", "buttermilk", "whey"],
-  Telur: ["telur", "mayones"],
-  "Kacang tanah": ["kacang tanah"],
-  "Kacang pohon": ["almond", "mete", "kenari", "pistachio", "hazelnut", "makadamia", "pecan", "kacang brasil", "kastanye", "kacang pinus"],
-  "Gluten / gandum": ["gandum", "terigu", "jelai", "barley", "rye", "semolina", "couscous", "bulgur", "pasta", "roti"],
-  Kedelai: ["kedelai", "tahu", "tempe", "edamame", "kembang tahu", "tauco", "miso", "shoyu"],
-  Ikan: ["ikan", "salmon", "tuna", "sarden", "teri", "makarel", "kaviar", "tobiko", "ikura"],
-  "Udang / kerang / krustasea": ["udang", "lobster", "kepiting", "rajungan", "cumi", "sotong", "gurita", "kerang", "tiram", "remis", "abalon"],
-  Wijen: ["wijen"],
-  "Babi / non-halal": ["babi", "lard", "pork", "mirin", "sake"],
-  Jagung: ["jagung", "maizena"],
+  "Susu / dairy": ["susu", "milk", "keju", "cheese", "mentega", "butter", "yogurt", "krim", "cream", "kefir", "buttermilk", "whey"],
+  Telur: ["telur", "egg", "mayones", "mayonnaise"],
+  "Kacang tanah": ["kacang tanah", "peanut"],
+  "Kacang pohon": ["almond", "mete", "cashew", "kenari", "walnut", "pistachio", "hazelnut", "makadamia", "macadamia", "pecan", "kacang brasil", "brazil nut", "kastanye", "chestnut", "kacang pinus", "pine nut"],
+  "Gluten / gandum": ["gandum", "wheat", "terigu", "flour", "jelai", "barley", "rye", "semolina", "couscous", "bulgur", "pasta", "roti", "bread"],
+  Kedelai: ["kedelai", "soy", "tahu", "tofu", "tempe", "edamame", "kembang tahu", "tauco", "miso", "shoyu", "tamari"],
+  Ikan: ["ikan", "fish", "salmon", "tuna", "sarden", "sardine", "teri", "makarel", "mackerel", "cod", "kaviar", "tobiko", "ikura"],
+  "Udang / kerang / krustasea": ["udang", "shrimp", "prawn", "lobster", "kepiting", "crab", "rajungan", "cumi", "squid", "sotong", "gurita", "octopus", "kerang", "clam", "tiram", "oyster", "remis", "mussel", "scallop", "abalon"],
+  Wijen: ["wijen", "sesame"],
+  "Babi / non-halal": ["babi", "pork", "bacon", "ham", "lard", "mirin", "sake"],
+  Jagung: ["jagung", "corn", "maize", "maizena", "cornstarch"],
 };
 
 const normalize = (value: string) => value.toLocaleLowerCase("id-ID").trim();

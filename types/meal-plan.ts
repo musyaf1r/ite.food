@@ -33,6 +33,18 @@ export type Recipe = {
   steps: string[];
 };
 
+export type RecipeSuggestion = {
+  id: string;
+  name: string;
+  area: string | null;
+  category: string | null;
+  matchedIngredients: string[];
+  ingredients: { name: string; amount: string }[];
+  instructions: string[];
+  sourceUrl: string | null;
+  videoUrl: string | null;
+};
+
 export type ShoppingItem = {
   id: string;
   name: string;
