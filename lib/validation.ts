@@ -32,6 +32,7 @@ export const recipeSchema = z.object({
   day: z.string(),
   mealTime: z.string(),
   name: z.string(),
+  pinned: z.boolean().optional(),
   ingredients: z.array(z.object({ name: z.string(), amount: z.string() })),
   estimatedPrice: z.number().nonnegative(),
   calories: z.number().nonnegative(),
@@ -62,6 +63,25 @@ export const mealPlanPayloadSchema = z.object({
     substitutions: z.array(z.string()),
   }),
   sources: z.array(z.object({ title: z.string(), url: z.string() })),
+});
+
+export const recipeSuggestionSchema = z.object({
+  id: z.string().trim().min(1).max(64),
+  name: z.string().trim().min(1).max(200),
+  area: z.string().max(100).nullable(),
+  category: z.string().max(100).nullable(),
+  matchedIngredients: z.array(z.string().max(100)).max(300),
+  ingredients: z.array(z.object({
+    name: z.string().trim().min(1).max(200),
+    amount: z.string().max(100),
+  })).max(30),
+  instructions: z.array(z.string().max(3_000)).max(100),
+  sourceUrl: z.string().url().nullable(),
+  videoUrl: z.string().url().nullable(),
+});
+
+export const saveRecipesSchema = z.object({
+  recipes: z.array(recipeSuggestionSchema).min(1).max(8),
 });
 
 export const createPlanSchema = z.object({

@@ -1,7 +1,7 @@
 "use client";
 
-import { CircleAlert, LogIn, UserPlus, X } from "lucide-react";
 import { useState } from "react";
+import MaterialIcon from "@/components/MaterialIcon";
 
 export type AuthUser = {
   id: string;
@@ -69,7 +69,7 @@ export default function AuthModal({
           aria-label="Tutup jendela akun"
           onClick={onClose}
         >
-          <X size={18} aria-hidden="true" />
+          <MaterialIcon name="close" />
         </button>
 
         <p className="step-kicker">Akun ite.food</p>
@@ -91,7 +91,7 @@ export default function AuthModal({
               setError("");
             }}
           >
-            <LogIn size={15} aria-hidden="true" />
+            <MaterialIcon name="login" />
             Masuk
           </button>
           <button
@@ -102,7 +102,7 @@ export default function AuthModal({
               setError("");
             }}
           >
-            <UserPlus size={15} aria-hidden="true" />
+            <MaterialIcon name="person_add" />
             Daftar
           </button>
         </div>
@@ -164,7 +164,7 @@ export default function AuthModal({
 
           {error && (
             <p className="error-message" role="alert" style={{ marginTop: 12 }}>
-              <CircleAlert size={16} aria-hidden="true" />
+              <MaterialIcon name="error" />
               {error}
             </p>
           )}

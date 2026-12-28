@@ -44,6 +44,7 @@ Neon sekarang menjadi database bersama proyek; anggota tim perlu mengatur connec
 - **Authentication:** Registrasi, login, dan logout pengguna.
 - **Meal Preferences:** Menyimpan preferensi pengguna.
 - **Meal Plan History:** Menyimpan dan melihat riwayat rencana menu.
+- **Saved Recipes:** Menyimpan pilihan resep ke Rencana saya setelah pengguna memilih dan menekan tombol simpan.
 - **Shopping List:** Mengelola daftar belanja dan status barang.
 - **Data Persistence:** Menyimpan data pengguna dan rencana menu menggunakan Neon PostgreSQL.
 
@@ -75,6 +76,8 @@ npm run build
 Pengguna yang login dapat menyimpan preferensi dan riwayat rencana menu ke Neon PostgreSQL.
 
 Pilihan wizard dan data lokal juga dapat menggunakan `localStorage` untuk mendukung pengalaman pengguna di browser dan proses migrasi data lokal.
+
+Hasil pencarian resep tidak disimpan otomatis. Pengguna memilih resep yang diinginkan lalu menekan **Simpan pilihan**; daftar resep tersimpan hanya tersedia setelah login. Rencana hasil generator juga baru masuk ke riwayat setelah tombol **Simpan rencana** ditekan.
 
 1. Pasang dependency dengan `npm install`.
 2. Buat `.env.local` dan isi `DATABASE_URL`, `DIRECT_URL`, serta `GEMINI_API_KEY`. `GEMINI_MODEL` bisa diganti sesuai model Gemini yang tersedia.

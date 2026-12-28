@@ -1,7 +1,7 @@
 "use client";
 
-import { CalendarDays, CircleAlert, FolderOpen, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import MaterialIcon from "@/components/MaterialIcon";
 
 export type SavedPlanSummary = {
   id: string;
@@ -121,7 +121,7 @@ export default function HistoryModal({
           aria-label="Tutup riwayat rencana"
           onClick={onClose}
         >
-          <X size={18} aria-hidden="true" />
+          <MaterialIcon name="close" />
         </button>
 
         <p className="step-kicker">Riwayat tersimpan</p>
@@ -157,7 +157,7 @@ export default function HistoryModal({
 
         {error && (
           <p className="error-message" role="alert" style={{ marginBottom: 12 }}>
-            <CircleAlert size={16} aria-hidden="true" />
+            <MaterialIcon name="error" />
             {error}
           </p>
         )}
@@ -166,7 +166,7 @@ export default function HistoryModal({
           <p style={{ color: "var(--muted)", fontSize: 13 }}>Memuat riwayat rencana...</p>
         ) : plans.length === 0 ? (
           <div className="empty-state">
-            <CalendarDays size={22} aria-hidden="true" />
+            <MaterialIcon name="calendar_month" />
             <strong>Belum ada rencana tersimpan</strong>
             <span>
               {dateFilter
@@ -217,7 +217,7 @@ export default function HistoryModal({
                         timeStyle: "short",
                       }).format(new Date(item.planDate))}
                       {" · "}
-                      {formatCurrency(item.estimatedTotal)}
+                      <span className="mono">{formatCurrency(item.estimatedTotal)}</span>
                       {" · "}
                       {item.recipeCount} resep
                       {" · "}
@@ -232,7 +232,7 @@ export default function HistoryModal({
                       disabled={isBusy}
                       onClick={() => void handleOpen(item.id)}
                     >
-                      <FolderOpen size={15} aria-hidden="true" />
+                      <MaterialIcon name="folder_open" />
                       {isBusy ? "Membuka..." : "Buka"}
                     </button>
                     <button
@@ -242,7 +242,7 @@ export default function HistoryModal({
                       disabled={isBusy}
                       onClick={() => void handleDelete(item.id)}
                     >
-                      <Trash2 size={16} aria-hidden="true" />
+                      <MaterialIcon name="delete" />
                     </button>
                   </div>
                 </li>

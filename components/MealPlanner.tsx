@@ -2,18 +2,15 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import {
-  ArrowLeft, ArrowRight, CalendarDays, Check, ChevronDown, CircleAlert,
-  CookingPot, History, LogIn, LogOut, Plus, Printer, RotateCcw, Search,
-  ShoppingBasket, Sparkles, User as UserIcon, Utensils, X,
-} from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ALLERGIES, BUDGET_PRESETS, CALORIE_PRESETS, COOKING_VIBES, DAYS, DIETS, MEAL_TIMES } from "@/data/options";
 import { COOKING_TOOLS } from "@/data/cooking-tools";
 import { INGREDIENT_DATABASE } from "@/data/ingredients";
 import { isRestrictedIngredient } from "@/lib/ingredient-safety";
+import { swapPlannedRecipe } from "@/lib/recipe-swap";
 import MealScheduleTab from "@/components/dashboard/MealScheduleTab";
 import RecipeSuggestionsTab from "@/components/dashboard/RecipeSuggestionsTab";
+import SavedRecipesTab from "@/components/dashboard/SavedRecipesTab";
 import RecipeModal from "@/components/dashboard/RecipeModal";
 import ResultsDashboard from "@/components/dashboard/ResultsDashboard";
 import ShoppingListTab from "@/components/dashboard/ShoppingListTab";
@@ -23,7 +20,8 @@ import MobileSummaryStrip from "@/components/wizard/MobileSummaryStrip";
 import SummarySidebar from "@/components/wizard/SummarySidebar";
 import AuthModal, { type AuthUser } from "@/components/AuthModal";
 import HistoryModal from "@/components/HistoryModal";
-import type { MealPlan, MealPreferences, Recipe, ShoppingItem } from "@/types/meal-plan";
+import MaterialIcon from "@/components/MaterialIcon";
+import type { MealPlan, MealPreferences, Recipe, RecipeSuggestion, ShoppingItem } from "@/types/meal-plan";
 
 // Reading this as: a menu-planning workspace for Indonesian home cooks, with ENERGY 2 / RHYTHM 2 / MOTION 1.
 const STEPS = [
@@ -45,6 +43,7 @@ const sampleRecipes = [
   { name: "Tumis kangkung dan nasi", mealTime: "Makan malam", ingredients: ["Kangkung", "Beras putih", "Bawang putih"], price: 16_000, calories: 350, minutes: 20, tools: ["Kompor", "Wajan"], steps: ["Cuci kangkung dan siapkan bawang putih.", "Tumis bawang, masukkan kangkung, lalu masak hingga layu.", "Sajikan bersama nasi."] },
   { name: "Sup ayam sayur", mealTime: "Makan siang", ingredients: ["Ayam", "Wortel", "Kentang", "Bawang putih"], price: 24_000, calories: 390, minutes: 40, tools: ["Kompor", "Panci"], steps: ["Rebus ayam hingga kaldu terbentuk.", "Masukkan wortel dan kentang.", "Bumbui secukupnya dan masak sampai sayur empuk."] },
 ];
+const popularIngredients = ["Beras putih", "Telur ayam", "Ayam", "Bawang putih", "Cabai", "Kangkung", "Tahu", "Tempe"];
 
 const rupiah = (value: number) => new Intl.NumberFormat("id-ID", {
   style: "currency", currency: "IDR", maximumFractionDigits: 0,
@@ -117,7 +116,7 @@ function ToggleChips({ options, selected, onToggle }: {
       aria-pressed={selected.includes(option)}
       onClick={() => onToggle(option)}
     >
-      {selected.includes(option) && <Check size={15} aria-hidden="true" />}
+      {selected.includes(option) && <MaterialIcon name="check" />}
       {option}
     </button>
   ))}</div>;
@@ -145,9 +144,9 @@ function ToolCard({ tool, selected, onClick }: {
             onError={() => setFailed(true)}
           />
         ) : (
-          <span className="tool-missing"><CookingPot size={28} aria-hidden="true" /><small>Foto belum tersedia</small></span>
+          <span className="tool-missing"><MaterialIcon name="skillet" /><small>Foto belum tersedia</small></span>
         )}
-        {selected && <span className="tool-check"><Check size={15} aria-hidden="true" /></span>}
+        {selected && <span className="tool-check"><MaterialIcon name="check" /></span>}
       </span>
       <span className="tool-name">{tool.name}</span>
       {failed && <span className="tool-path">{tool.image || "Foto belum ditambahkan"}</span>}
@@ -174,7 +173,9 @@ export default function MealPlanner() {
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [plan, setPlan] = useState<MealPlan | null>(null);
+  const [planSaved, setPlanSaved] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [savingPlan, setSavingPlan] = useState(false);
   const [error, setError] = useState("");
   const [ingredientTab, setIngredientTab] = useState<"dislikedIngredients" | "pantryIngredients">("dislikedIngredients");
   const [ingredientSearch, setIngredientSearch] = useState("");
@@ -184,7 +185,7 @@ export default function MealPlanner() {
   const [manualIngredient, setManualIngredient] = useState("");
   const [manualToolName, setManualToolName] = useState("");
   const [manualToolImage, setManualToolImage] = useState("");
-  const [activeTab, setActiveTab] = useState<"schedule" | "shopping" | "tips" | "recipes">("schedule");
+  const [activeTab, setActiveTab] = useState<"schedule" | "shopping" | "tips" | "recipes" | "saved">("schedule");
   const [selectedRecipe, setSelectedRecipe] = useState<Recipe | null>(null);
   const [dayFilter, setDayFilter] = useState("Semua hari");
   const [storageMessage, setStorageMessage] = useState("");
@@ -192,9 +193,17 @@ export default function MealPlanner() {
   const [authChecked, setAuthChecked] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [toastMessage, setToastMessage] = useState("");
   const [activePlanId, setActivePlanId] = useState<string | null>(null);
+  const [savedRecipesRefreshKey, setSavedRecipesRefreshKey] = useState(0);
   const skipNextPrefSync = useRef(false);
   const fileInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!toastMessage) return;
+    const timer = window.setTimeout(() => setToastMessage(""), 3500);
+    return () => window.clearTimeout(timer);
+  }, [toastMessage]);
 
   const safeReadLocalJson = (key: string): unknown => {
     try {
@@ -203,6 +212,30 @@ export default function MealPlanner() {
     } catch {
       return undefined;
     }
+  };
+
+  const saveSuggestedRecipes = async (recipes: RecipeSuggestion[]) => {
+    if (!user) {
+      setToastMessage("Masuk atau daftar untuk menyimpan menu ke Rencana saya.");
+      setAuthOpen(true);
+      return false;
+    }
+
+    const response = await fetch("/api/saved-recipes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ recipes }),
+    });
+    const data = await response.json() as { savedCount?: number; error?: string };
+    if (!response.ok) throw new Error(data.error || "Menu gagal disimpan.");
+
+    setSavedRecipesRefreshKey((current) => current + 1);
+    setView("dashboard");
+    setActiveTab("saved");
+    setToastMessage(data.savedCount
+      ? `${data.savedCount} menu disimpan ke Rencana saya.`
+      : "Menu pilihan itu sudah tersimpan di Rencana saya.");
+    return true;
   };
 
   const migrateLocalStorageToAccount = useCallback(async () => {
@@ -271,6 +304,7 @@ export default function MealPlanner() {
           if (planData.plan) {
             setPlan(planData.plan.payload);
             setActivePlanId(planData.plan.id);
+            setPlanSaved(true);
           }
         }
       } catch {
@@ -310,7 +344,10 @@ export default function MealPlanner() {
           }));
         }
         const savedPlan = localStorage.getItem(PLAN_KEY);
-        if (savedPlan) setPlan(demoShoppingState(JSON.parse(savedPlan) as MealPlan));
+        if (savedPlan) {
+          setPlan(demoShoppingState(JSON.parse(savedPlan) as MealPlan));
+          setPlanSaved(true);
+        }
       } catch {
         setStorageMessage("Data tersimpan tidak bisa dibaca. Pilihan baru tetap bisa disimpan.");
       } finally {
@@ -360,7 +397,7 @@ export default function MealPlanner() {
   }, [preferences, isHydrated, user]);
 
   useEffect(() => {
-    if (!isHydrated || !plan) return;
+    if (!isHydrated || !plan || !planSaved) return;
     if (user) return;
     try {
       localStorage.setItem(PLAN_KEY, JSON.stringify(plan));
@@ -370,7 +407,7 @@ export default function MealPlanner() {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setStorageMessage("Daftar belum tersimpan karena penyimpanan browser penuh.");
     }
-  }, [plan, isHydrated, user]);
+  }, [plan, isHydrated, user, planSaved]);
 
   useEffect(() => {
     if (!confirmReset && !selectedRecipe && !authOpen && !historyOpen) return;
@@ -394,6 +431,15 @@ export default function MealPlanner() {
     ...group,
     visibleItems: ingredientSearch ? group.items.filter((item) => normalized(item).includes(normalized(ingredientSearch))) : group.items,
   })), [category, ingredientSearch]);
+  const selectedIngredients = ingredientTab === "dislikedIngredients"
+    ? preferences.dislikedIngredients
+    : preferences.pantryIngredients;
+  const selectableVisibleIngredients = filteredGroups
+    .flatMap((group) => group.visibleItems)
+    .filter((name, index, names) => names.indexOf(name) === index)
+    .filter((name) => ingredientTab !== "pantryIngredients" || !isRestricted(name, preferences));
+  const allVisibleIngredientsSelected = selectableVisibleIngredients.length > 0 &&
+    selectableVisibleIngredients.every((name) => selectedIngredients.includes(name));
 
   const updatePreference = <K extends keyof MealPreferences>(key: K, value: MealPreferences[K]) =>
     setPreferences((current) => {
@@ -438,9 +484,32 @@ export default function MealPlanner() {
     setError("");
   };
 
+  const toggleAllVisibleIngredients = () => {
+    setPreferences((current) => {
+      const currentSelection = ingredientTab === "dislikedIngredients"
+        ? current.dislikedIngredients
+        : current.pantryIngredients;
+      const names = [...new Set(filteredGroups.flatMap((group) => group.visibleItems))]
+        .filter((name) => ingredientTab !== "pantryIngredients" || !isRestricted(name, current));
+      const allSelected = names.length > 0 && names.every((name) => currentSelection.includes(name));
+      const nameSet = new Set(names);
+      const nextSelection = allSelected
+        ? currentSelection.filter((name) => !nameSet.has(name))
+        : [...new Set([...currentSelection, ...names])];
+      const next = ingredientTab === "dislikedIngredients"
+        ? { ...current, dislikedIngredients: nextSelection }
+        : { ...current, pantryIngredients: nextSelection };
+      if (ingredientTab === "dislikedIngredients") {
+        next.pantryIngredients = current.pantryIngredients.filter((item) => !isRestricted(item, next));
+      }
+      return next;
+    });
+  };
+
   const reset = () => {
     setPreferences(initialPreferences);
     setPlan(null);
+    setPlanSaved(false);
     setActivePlanId(null);
     setStep(0);
     setView("wizard");
@@ -449,40 +518,79 @@ export default function MealPlanner() {
     localStorage.removeItem(SHOP_KEY);
   };
 
-  const persistGeneratedPlan = async (nextPlan: MealPlan) => {
-    if (!user) return;
+  const saveCurrentPlan = async () => {
+    if (!plan) return;
+    setSavingPlan(true);
+    setStorageMessage("");
     try {
+      if (!user) {
+        localStorage.setItem(PLAN_KEY, JSON.stringify(plan));
+        localStorage.setItem(SHOP_KEY, JSON.stringify(plan.shoppingList.filter((item) => item.checked).map((item) => item.id)));
+        setPlanSaved(true);
+        setToastMessage("Rencana tersimpan di browser ini.");
+        return;
+      }
       const response = await fetch("/api/plans", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          plan: nextPlan,
+          plan,
           preferences: {
             ...preferences,
             customTools: preferences.customTools.map(({ name }) => ({ name })),
           },
         }),
       });
-      if (response.ok) {
-        const saved = await response.json() as { plan?: { id: string } };
-        if (saved.plan?.id) setActivePlanId(saved.plan.id);
-      }
-    } catch {
-      setStorageMessage("Rencana dibuat, tetapi gagal disimpan ke akun.");
+      const saved = await response.json() as { plan?: { id: string }; error?: string };
+      if (!response.ok || !saved.plan?.id) throw new Error(saved.error || "Rencana gagal disimpan.");
+      setActivePlanId(saved.plan.id);
+      setPlanSaved(true);
+      setToastMessage("Rencana tersimpan di akunmu.");
+    } catch (caught) {
+      setStorageMessage(caught instanceof Error ? caught.message : "Rencana gagal disimpan.");
+    } finally {
+      setSavingPlan(false);
     }
   };
 
   const handlePlanChange = (nextPlan: MealPlan) => {
     setPlan(nextPlan);
+    setPlanSaved(false);
     if (user && activePlanId) {
       void fetch(`/api/plans/${encodeURIComponent(activePlanId)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ shoppingList: nextPlan.shoppingList }),
+        body: JSON.stringify({ payload: nextPlan }),
+      }).then((response) => {
+        if (response.ok) return;
+        setStorageMessage("Perubahan rencana gagal disimpan ke akun.");
       }).catch(() => {
-        setStorageMessage("Perubahan daftar belanja gagal disimpan ke akun.");
+        setStorageMessage("Perubahan rencana gagal disimpan ke akun.");
       });
     }
+  };
+
+  const togglePinnedRecipe = (recipe: Recipe) => {
+    if (!plan) return;
+    handlePlanChange({
+      ...plan,
+      recipes: plan.recipes.map((item) => item.id === recipe.id ? { ...item, pinned: !item.pinned } : item),
+    });
+  };
+
+  const swapRecipe = (recipe: Recipe) => {
+    if (!plan) return;
+    if (recipe.pinned) {
+      setToastMessage("Lepas pin sebelum menukar menu ini.");
+      return;
+    }
+    const swapped = swapPlannedRecipe(plan.recipes, recipe.id, (name) => isRestricted(name, preferences));
+    if (!swapped) {
+      setToastMessage("Belum ada menu lain yang aman untuk ditukar pada waktu makan ini.");
+      return;
+    }
+    handlePlanChange({ ...plan, recipes: swapped.recipes });
+    setToastMessage(`Menu ditukar dengan pilihan untuk ${swapped.replacementDay}.`);
   };
 
   const handleOpenSavedPlan = async (planId: string) => {
@@ -503,6 +611,7 @@ export default function MealPlanner() {
       }));
     }
     setPlan(data.plan.payload);
+    setPlanSaved(true);
     setActivePlanId(data.plan.id);
     setDayFilter("Semua hari");
     setView("dashboard");
@@ -513,6 +622,7 @@ export default function MealPlanner() {
     if (activePlanId === planId) {
       setActivePlanId(null);
       setPlan(null);
+      setPlanSaved(false);
       setView("wizard");
     }
   };
@@ -522,6 +632,7 @@ export default function MealPlanner() {
     setUser(null);
     setActivePlanId(null);
     setPlan(null);
+    setPlanSaved(false);
     setPreferences(initialPreferences);
     setView("wizard");
     setStep(0);
@@ -543,10 +654,10 @@ export default function MealPlanner() {
       if (response.status === 503 && result.mode === "demo") {
         const demoPlan = makeDemoPlan(preferences);
         setPlan(demoPlan);
+        setPlanSaved(false);
         setActivePlanId(null);
         setView("dashboard");
         setActiveTab("schedule");
-        await persistGeneratedPlan(demoPlan);
         return;
       }
       if (!response.ok) throw new Error(result.error || "Rencana belum bisa dibuat.");
@@ -558,7 +669,6 @@ export default function MealPlanner() {
       setActivePlanId(null);
       setView("dashboard");
       setActiveTab("schedule");
-      await persistGeneratedPlan(nextPlan);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Terjadi kesalahan saat menyusun menu.");
     } finally {
@@ -598,7 +708,16 @@ export default function MealPlanner() {
           <label className="field-label" htmlFor="budget">Anggaran belanja</label>
           <div className="money-field"><span>Rp</span><input id="budget" inputMode="numeric" value={new Intl.NumberFormat("id-ID").format(preferences.budget)} onChange={(event) => updatePreference("budget", Number(event.target.value.replace(/\D/g, "")))} /></div>
           <p className="field-hint">Pilih nominal cepat atau ketik angka sendiri.</p>
-          <div className="chip-list">{BUDGET_PRESETS.map((amount) => <button key={amount} type="button" className={`choice-chip ${preferences.budget === amount ? "is-selected" : ""}`} onClick={() => updatePreference("budget", amount)}>{rupiah(amount)}</button>)}</div>
+          <div className="chip-list">{BUDGET_PRESETS.map((amount) => <button key={amount} type="button" className={`choice-chip budget-choice ${preferences.budget === amount ? "is-selected" : ""}`} onClick={() => updatePreference("budget", amount)}>{rupiah(amount)}</button>)}</div>
+          <aside className="budget-insight" aria-live="polite">
+            <MaterialIcon name="calculate" />
+            <div>
+              <strong>Insight anggaran</strong>
+              {preferences.days.length && preferences.mealTimes.length && preferences.adults + preferences.children > 0
+                ? <p>Rata-rata <b>{rupiah(Math.round(preferences.budget / (preferences.days.length * preferences.mealTimes.length * (preferences.adults + preferences.children * 0.65)) / 1_000) * 1_000)}</b> per porsi untuk setiap waktu makan. Ini pembagian rata, bukan harga pasar.</p>
+                : <p>Pilih hari, waktu makan, dan jumlah porsi untuk melihat pembagian anggaran.</p>}
+            </div>
+          </aside>
         </>;
       case 1:
         return <>
@@ -606,7 +725,7 @@ export default function MealPlanner() {
           <p className="step-description">Pilih alergi yang berlaku. Kami akan menandainya juga saat memilih stok dapur.</p>
           <ToggleChips options={ALLERGIES.filter((item) => item !== "Lainnya")} selected={preferences.allergies} onToggle={(value) => togglePreference("allergies", value)} />
           <label className="field-label" htmlFor="manual-allergy">Tambah alergi lain</label>
-          <div className="inline-form"><input id="manual-allergy" value={manualAllergy} onChange={(event) => setManualAllergy(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); addManualAllergy(); } }} placeholder="Contoh: biji tertentu" /><button className="button button-outline" type="button" onClick={addManualAllergy}><Plus size={16} aria-hidden="true" />Tambah</button></div>
+          <div className="inline-form"><input id="manual-allergy" value={manualAllergy} onChange={(event) => setManualAllergy(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); addManualAllergy(); } }} placeholder="Contoh: biji tertentu" /><button className="button button-outline" type="button" onClick={addManualAllergy}><MaterialIcon name="add" />Tambah</button></div>
         </>;
       case 2:
         return <>
@@ -639,7 +758,7 @@ export default function MealPlanner() {
           </div>
           <div className="custom-tool">
             <div><h3>Tambah alat dengan foto</h3><p>Foto hanya dipakai di sesi browser ini.</p></div>
-            <div className="inline-form"><label className="button button-outline upload-label"><Plus size={16} aria-hidden="true" />Pilih foto<input ref={fileInput} type="file" accept="image/*" className="visually-hidden" onChange={(event) => {
+            <div className="inline-form"><label className="button button-outline upload-label"><MaterialIcon name="add" />Pilih foto<input ref={fileInput} type="file" accept="image/*" className="visually-hidden" onChange={(event) => {
               const file = event.target.files?.[0];
               if (!file) return;
               if (file.size > 2_000_000) { setError("Ukuran foto maksimal 2 MB."); return; }
@@ -676,7 +795,7 @@ export default function MealPlanner() {
             <button type="button" className={`calorie-card ${preferences.calorieTarget === null ? "is-selected" : ""}`} aria-pressed={preferences.calorieTarget === null} onClick={() => updatePreference("calorieTarget", null)}><strong>No target</strong><span>Bebas dari target harian</span></button>
             <button type="button" className={`calorie-card ${preferences.calorieTarget !== null ? "is-selected" : ""}`} aria-pressed={preferences.calorieTarget !== null} onClick={() => updatePreference("calorieTarget", preferences.calorieTarget ?? 2_000)}><strong>Punya target</strong><span>Tentukan kkal per hari per dewasa</span></button>
           </div>
-          {preferences.calorieTarget !== null && <><label htmlFor="calories" className="field-label">Target kalori harian per orang dewasa</label><input id="calories" className="text-input" type="number" min={500} max={10_000} value={preferences.calorieTarget} onChange={(event) => updatePreference("calorieTarget", Number(event.target.value))} /><div className="chip-list">{CALORIE_PRESETS.map((value) => <button type="button" key={value} className={`choice-chip ${preferences.calorieTarget === value ? "is-selected" : ""}`} onClick={() => updatePreference("calorieTarget", value)}>{value.toLocaleString("id-ID")} kkal</button>)}</div></>}
+          {preferences.calorieTarget !== null && <><label htmlFor="calories" className="field-label">Target kalori harian per orang dewasa</label><input id="calories" className="text-input mono" type="number" min={500} max={10_000} value={preferences.calorieTarget} onChange={(event) => updatePreference("calorieTarget", Number(event.target.value))} /><div className="chip-list">{CALORIE_PRESETS.map((value) => <button type="button" key={value} className={`choice-chip calorie-choice ${preferences.calorieTarget === value ? "is-selected" : ""}`} onClick={() => updatePreference("calorieTarget", value)}>{value.toLocaleString("id-ID")} kkal</button>)}</div></>}
         </>;
       default:
         return <>
@@ -686,106 +805,151 @@ export default function MealPlanner() {
             <button type="button" className={ingredientTab === "dislikedIngredients" ? "active" : ""} onClick={() => setIngredientTab("dislikedIngredients")}>Bahan tidak disukai <span>{preferences.dislikedIngredients.length}</span></button>
             <button type="button" className={ingredientTab === "pantryIngredients" ? "active" : ""} onClick={() => setIngredientTab("pantryIngredients")}>Bahan yang sudah ada <span>{preferences.pantryIngredients.length}</span></button>
           </div>
-          {(ingredientTab === "dislikedIngredients" ? preferences.dislikedIngredients : preferences.pantryIngredients).length > 0 && <div className="selected-ingredients" aria-label="Bahan terpilih">{(ingredientTab === "dislikedIngredients" ? preferences.dislikedIngredients : preferences.pantryIngredients).map((item) => <button key={item} type="button" className="selected-ingredient" onClick={() => toggleIngredient(item)}>{item}<X size={13} aria-hidden="true" /></button>)}</div>}
-          {ingredientTab === "pantryIngredients" && preferences.allergies.length > 0 && <p className="warning-note"><CircleAlert size={16} aria-hidden="true" /> Pilihan alergi ({preferences.allergies.join(", ")}) tidak bisa ditambahkan ke stok.</p>}
+          {(ingredientTab === "dislikedIngredients" ? preferences.dislikedIngredients : preferences.pantryIngredients).length > 0 && <div className="selected-ingredients" aria-label="Bahan terpilih">{(ingredientTab === "dislikedIngredients" ? preferences.dislikedIngredients : preferences.pantryIngredients).map((item) => <button key={item} type="button" className="selected-ingredient" onClick={() => toggleIngredient(item)}>{item}<MaterialIcon name="close" /></button>)}</div>}
+          {ingredientTab === "pantryIngredients" && preferences.allergies.length > 0 && <p className="warning-note"><MaterialIcon name="error" /> Pilihan alergi ({preferences.allergies.join(", ")}) tidak bisa ditambahkan ke stok.</p>}
           <label htmlFor="ingredient-search" className="field-label">Cari semua bahan</label>
-          <div className="search-field"><Search size={17} aria-hidden="true" /><input id="ingredient-search" value={ingredientSearch} onChange={(event) => setIngredientSearch(event.target.value)} placeholder="Ketik nama bahan..." /></div>
+          <div className="search-field"><MaterialIcon name="search" /><input id="ingredient-search" value={ingredientSearch} onChange={(event) => setIngredientSearch(event.target.value)} placeholder="Ketik nama bahan..." /></div>
+          <div className="popular-ingredients"><span>Bahan populer</span><div className="chip-list">{popularIngredients.map((item) => {
+            const selectedItems = ingredientTab === "dislikedIngredients" ? preferences.dislikedIngredients : preferences.pantryIngredients;
+            return <button key={item} type="button" className={`ingredient-chip ${selectedItems.includes(item) ? "is-selected" : ""}`} aria-pressed={selectedItems.includes(item)} onClick={() => toggleIngredient(item)}>{item}</button>;
+          })}</div></div>
           <div className="category-row" aria-label="Filter kategori">{categories.map((item) => {
             const selectedItems = ingredientTab === "dislikedIngredients" ? preferences.dislikedIngredients : preferences.pantryIngredients;
             const count = item === "Semua" ? selectedItems.length : INGREDIENT_DATABASE.filter((group) => group.category === item).flatMap((group) => group.items).filter((name) => selectedItems.includes(name)).length;
             return <button key={item} type="button" className={category === item ? "active" : ""} onClick={() => setCategory(item)}>{item}{item !== "Semua" && <span> {count}</span>}</button>;
           })}</div>
+          <div className="ingredient-bulk-actions">
+            <button type="button" className="button button-outline" disabled={selectableVisibleIngredients.length === 0} aria-pressed={allVisibleIngredientsSelected} onClick={toggleAllVisibleIngredients}>
+              <MaterialIcon name={allVisibleIngredientsSelected ? "remove_done" : "select_all"} />
+              {allVisibleIngredientsSelected ? "Batalkan pilihan yang tampil" : "Pilih semua yang tampil"}
+            </button>
+            <span>{selectableVisibleIngredients.filter((name) => selectedIngredients.includes(name)).length} dari {selectableVisibleIngredients.length} bahan tampil dipilih</span>
+          </div>
           <div className="ingredient-groups">{filteredGroups.map((group) => {
             const groupKey = `${group.category}-${group.subcategory}`;
             const count = group.items.filter((item) => (ingredientTab === "dislikedIngredients" ? preferences.dislikedIngredients : preferences.pantryIngredients).includes(item)).length;
             return <details key={groupKey} open={Boolean(ingredientSearch) || openGroup === groupKey} onToggle={(event) => { if ((event.currentTarget as HTMLDetailsElement).open) setOpenGroup(groupKey); }} className="ingredient-group">
-              <summary>{group.subcategory}<span>{count}<ChevronDown size={16} aria-hidden="true" /></span></summary>
+              <summary>{group.subcategory}<span>{count}<MaterialIcon name="expand_more" /></span></summary>
               <div className="ingredient-chip-list">{group.visibleItems.map((item) => {
                 const restricted = ingredientTab === "pantryIngredients" && isRestricted(item, preferences);
                 const selected = (ingredientTab === "dislikedIngredients" ? preferences.dislikedIngredients : preferences.pantryIngredients).includes(item);
-                return <button key={item} type="button" disabled={restricted} title={restricted ? "Bahan ini ditandai sebagai alergi atau tidak disukai" : undefined} className={`ingredient-chip ${selected ? "is-selected" : ""} ${restricted ? "is-restricted" : ""}`} aria-pressed={selected} onClick={() => toggleIngredient(item)}>{item}{restricted && <CircleAlert size={12} aria-hidden="true" />}</button>;
+                return <button key={item} type="button" disabled={restricted} title={restricted ? "Bahan ini ditandai sebagai alergi atau tidak disukai" : undefined} className={`ingredient-chip ${selected ? "is-selected" : ""} ${restricted ? "is-restricted" : ""}`} aria-pressed={selected} onClick={() => toggleIngredient(item)}>{item}{restricted && <MaterialIcon name="error" />}</button>;
               })}</div>
             </details>;
           })}</div>
           <label htmlFor="manual-ingredient" className="field-label">Tambah bahan lain</label>
-          <div className="inline-form"><input id="manual-ingredient" value={manualIngredient} onChange={(event) => setManualIngredient(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); addManualIngredient(); } }} placeholder="Tulis nama bahan" /><button type="button" className="button button-outline" onClick={addManualIngredient}><Plus size={16} aria-hidden="true" />Tambah</button></div>
+          <div className="inline-form"><input id="manual-ingredient" value={manualIngredient} onChange={(event) => setManualIngredient(event.target.value)} onKeyDown={(event) => { if (event.key !== "Enter") return; event.preventDefault(); if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return; addManualIngredient(); }} placeholder="Tulis nama bahan" /><button type="button" className="button button-outline" onClick={addManualIngredient}><MaterialIcon name="add" />Tambah</button></div>
         </>;
     }
   };
 
+  const renderHeader = () => <header className="topbar">
+    <Link className="brand-lockup" href="/" aria-label="ite.food, beranda">
+      <Image src="/logo.webp" alt="" width={34} height={34} className="brand-logo" priority />
+      <span className="wordmark">ite.food</span>
+    </Link>
+    <nav className="top-links" aria-label="Navigasi utama">
+      <button type="button" className={view === "wizard" ? "active" : ""} aria-current={view === "wizard" ? "page" : undefined} onClick={() => setView("wizard")}>Perencana menu</button>
+      <button type="button" className={view === "dashboard" ? "active" : ""} aria-current={view === "dashboard" ? "page" : undefined} onClick={() => { setView("dashboard"); setActiveTab(plan ? "schedule" : "saved"); }}>Rencana saya</button>
+    </nav>
+    <div className="top-actions">
+      {user ? <>
+        <span className="account-name"><MaterialIcon name="person" />{user.name}</span>
+        <button type="button" className="button button-text" onClick={() => setHistoryOpen(true)}><MaterialIcon name="history" />Riwayat</button>
+        <button type="button" className="button button-text logout-action" onClick={() => void handleLogout()}><MaterialIcon name="logout" />Keluar</button>
+      </> : authChecked && <button type="button" className="button button-outline" onClick={() => setAuthOpen(true)}><MaterialIcon name="login" />Masuk / Daftar</button>}
+      {view === "wizard"
+        ? <button type="button" className="button button-text" onClick={() => setConfirmReset(true)}><MaterialIcon name="restart_alt" />Reset</button>
+        : <button type="button" className="button button-text" onClick={() => setView("wizard")}><MaterialIcon name="tune" />Ubah Kriteria</button>}
+    </div>
+  </header>;
+
   const renderDashboard = () => {
-    if (!plan) return null;
+    if (!plan) return <ResultsDashboard>
+      <div className="dashboard-heading">
+        <div><p className="eyebrow">Rencana saya</p><h1>Menu tersimpan</h1></div>
+        <button type="button" className="button button-outline" onClick={() => setView("wizard")}><MaterialIcon name="add" />Cari menu</button>
+      </div>
+      <SavedRecipesTab hidden={activeTab !== "saved"} refreshKey={savedRecipesRefreshKey} onRequireLogin={() => setAuthOpen(true)} />
+      {activeTab !== "saved" && <section className="dashboard-empty">
+        <MaterialIcon name="event_note" />
+        <h1>Belum ada rencana menu</h1>
+        <p>Menu yang kamu pilih dan simpan akan tampil di sini.</p>
+        <button type="button" className="button button-primary" onClick={() => setView("wizard")}>Mulai cari menu</button>
+      </section>}
+    </ResultsDashboard>;
+    const spendingProgress = plan.budget > 0 ? Math.min((plan.estimatedTotal / plan.budget) * 100, 100) : 0;
+    const savings = plan.budget - plan.estimatedTotal;
     return <ResultsDashboard>
       <div className="dashboard-heading">
         <div><p className="eyebrow">Rencana dapur</p><h1>Menu untuk minggu ini</h1><p className="muted-copy">{plan.mode === "demo" ? "Contoh tampilan. Menu dan harga bukan rekomendasi atau harga pasar." : "Harga dan kalori adalah perkiraan AI, periksa kembali sebelum berbelanja."}</p></div>
         <div className="dashboard-actions">
-          {user && <button type="button" className="button button-outline" onClick={() => setHistoryOpen(true)}><History size={16} aria-hidden="true" />Riwayat</button>}
-          <button type="button" className="button button-outline" onClick={() => setView("wizard")}><ArrowLeft size={16} aria-hidden="true" />Ubah preferensi</button>
-          <button type="button" className="button button-outline" onClick={() => window.print()}><Printer size={16} aria-hidden="true" />Cetak / Simpan PDF</button>
+          {!planSaved && <button type="button" className="button button-primary" disabled={savingPlan} onClick={() => void saveCurrentPlan()}><MaterialIcon name="bookmark_add" />{savingPlan ? "Menyimpan..." : "Simpan rencana"}</button>}
+          {user && <button type="button" className="button button-outline" onClick={() => setHistoryOpen(true)}><MaterialIcon name="history" />Riwayat</button>}
+          <button type="button" className="button button-outline" onClick={() => window.print()}><MaterialIcon name="print" />Cetak / Simpan PDF</button>
         </div>
       </div>
-      {plan.mode === "demo" && <div className="demo-banner"><Sparkles size={17} aria-hidden="true" /><span><strong>Mode demo</strong> Menu AI memerlukan Gemini. Rekomendasi resep gratis tersedia di tab Resep.</span></div>}
-      <section className="metric-row" aria-label="Ringkasan rencana">
-        <article className="metric-card"><span>Belanja / anggaran</span><strong>{rupiah(plan.estimatedTotal)}</strong><small>dari {rupiah(plan.budget)}</small></article>
-        <article className="metric-card"><span>Sisa anggaran</span><strong className={plan.remainingBudget < 0 ? "negative" : ""}>{rupiah(plan.remainingBudget)}</strong><small>setelah estimasi belanja</small></article>
-        <article className="metric-card"><span>Rata-rata kalori</span><strong>{plan.averageCaloriesPerDay.toLocaleString("id-ID")}</strong><small>kkal per hari, perkiraan</small></article>
-        <article className="metric-card"><span>Menu terjadwal</span><strong>{plan.recipes.length}</strong><small>untuk {preferences.days.length} hari</small></article>
+      {planSaved && <p className="inline-status" role="status"><MaterialIcon name="check_circle" />Rencana ini sudah tersimpan.</p>}
+      {storageMessage && <p className="error-message" role="alert"><MaterialIcon name="error" />{storageMessage}</p>}
+      {plan.mode === "demo" && <div className="demo-banner"><MaterialIcon name="info" /><span><strong>Mode demo</strong> Menu AI memerlukan Gemini. Rekomendasi resep gratis tersedia di tab Resep.</span></div>}
+      <section className="budget-banner" aria-label="Ringkasan anggaran">
+        <div className="budget-banner-top">
+          <div><span>Total estimasi</span><strong className="mono">{rupiah(plan.estimatedTotal)}</strong></div>
+          <div><span>Batas anggaran</span><strong className="mono">{rupiah(plan.budget)}</strong></div>
+          <span className={`savings-badge ${savings < 0 ? "over-budget" : ""}`}>{savings < 0 ? `Melebihi ${rupiah(Math.abs(savings))}` : `Hemat ${rupiah(savings)}`}</span>
+        </div>
+        <div className="budget-progress" role="progressbar" aria-label="Pemakaian anggaran" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(spendingProgress)}>
+          <span className={savings < 0 ? "over-budget" : ""} style={{ width: `${spendingProgress}%` }} />
+        </div>
+        <div className="budget-banner-foot"><span>{Math.round(spendingProgress)}% dari batas anggaran</span><span>{plan.averageCaloriesPerDay.toLocaleString("id-ID")} kkal / hari · {plan.recipes.length} menu</span></div>
       </section>
       <nav className="tab-row dashboard-tabs" aria-label="Bagian rencana">
-        <button type="button" className={activeTab === "schedule" ? "active" : ""} onClick={() => setActiveTab("schedule")}><CalendarDays size={16} aria-hidden="true" />Jadwal menu</button>
-        <button type="button" className={activeTab === "shopping" ? "active" : ""} onClick={() => setActiveTab("shopping")}><ShoppingBasket size={16} aria-hidden="true" />Daftar belanja <span>{plan.shoppingList.length}</span></button>
-        <button type="button" className={activeTab === "tips" ? "active" : ""} onClick={() => setActiveTab("tips")}><Utensils size={16} aria-hidden="true" />Catatan & tips</button>
-        <button type="button" className={activeTab === "recipes" ? "active" : ""} onClick={() => setActiveTab("recipes")}><Search size={16} aria-hidden="true" />Resep</button>
+        <button type="button" className={activeTab === "schedule" ? "active" : ""} aria-pressed={activeTab === "schedule"} onClick={() => setActiveTab("schedule")}><MaterialIcon name="calendar_month" />Jadwal menu</button>
+        <button type="button" className={activeTab === "shopping" ? "active" : ""} aria-pressed={activeTab === "shopping"} onClick={() => setActiveTab("shopping")}><MaterialIcon name="shopping_basket" />Daftar belanja <span>{plan.shoppingList.length}</span></button>
+        <button type="button" className={activeTab === "tips" ? "active" : ""} aria-pressed={activeTab === "tips"} onClick={() => setActiveTab("tips")}><MaterialIcon name="restaurant" />Catatan & tips</button>
+        <button type="button" className={activeTab === "recipes" ? "active" : ""} aria-pressed={activeTab === "recipes"} onClick={() => setActiveTab("recipes")}><MaterialIcon name="search" />Resep</button>
+        <button type="button" className={activeTab === "saved" ? "active" : ""} aria-pressed={activeTab === "saved"} onClick={() => setActiveTab("saved")}><MaterialIcon name="bookmark" />Menu tersimpan</button>
       </nav>
-      {activeTab === "schedule" && <MealScheduleTab recipes={plan.recipes} days={preferences.days} day={dayFilter} onDayChange={setDayFilter} onOpenRecipe={setSelectedRecipe} formatCurrency={rupiah} />}
-      {activeTab === "shopping" && <ShoppingListTab plan={plan} preferences={preferences} onPlanChange={handlePlanChange} formatCurrency={rupiah} />}
+      {activeTab === "schedule" && <div className="dashboard-layout">
+        <MealScheduleTab recipes={plan.recipes} day={dayFilter} onDayChange={setDayFilter} onOpenRecipe={setSelectedRecipe} onPinRecipe={togglePinnedRecipe} onSwapRecipe={swapRecipe} formatCurrency={rupiah} />
+        <ShoppingListTab plan={plan} preferences={preferences} onPlanChange={handlePlanChange} onPantryChange={(items) => updatePreference("pantryIngredients", items)} formatCurrency={rupiah} compact />
+      </div>}
+      {activeTab === "shopping" && <ShoppingListTab plan={plan} preferences={preferences} onPlanChange={handlePlanChange} onPantryChange={(items) => updatePreference("pantryIngredients", items)} formatCurrency={rupiah} />}
       {activeTab === "tips" && <TipsTab plan={plan} />}
-      <RecipeSuggestionsTab preferences={preferences} hidden={activeTab !== "recipes"} />
+      <RecipeSuggestionsTab preferences={preferences} hidden={activeTab !== "recipes"} onSave={saveSuggestedRecipes} />
+      <SavedRecipesTab hidden={activeTab !== "saved"} refreshKey={savedRecipesRefreshKey} onRequireLogin={() => setAuthOpen(true)} />
     </ResultsDashboard>;
   };
 
-  if (view === "dashboard" && plan) return <>
+  if (view === "dashboard") return <div className="app-shell">
+    {renderHeader()}
     {renderDashboard()}
-    {selectedRecipe && <RecipeModal recipe={selectedRecipe} onClose={() => setSelectedRecipe(null)} formatCurrency={rupiah} />}
+    <footer className="site-footer"><span>ite.food</span><span>Rencana masak yang bisa kamu sesuaikan.</span></footer>
+    {toastMessage && <div className="toast-message" role="status" aria-live="polite">{toastMessage}</div>}
+    {selectedRecipe && <RecipeModal key={selectedRecipe.id} recipe={selectedRecipe} onClose={() => setSelectedRecipe(null)} formatCurrency={rupiah} />}
+    {authOpen && <AuthModal onClose={() => setAuthOpen(false)} onSuccess={async (loggedInUser) => { setUser(loggedInUser); await loadAccountData(); setSavedRecipesRefreshKey((current) => current + 1); }} />}
     {historyOpen && user && <HistoryModal activePlanId={activePlanId} formatCurrency={rupiah} onClose={() => setHistoryOpen(false)} onOpenPlan={handleOpenSavedPlan} onPlanDeleted={handlePlanDeleted} />}
-  </>;
+  </div>;
 
   return <div className="app-shell">
-    <header className="topbar">
-      <Link className="wordmark" href="/" aria-label="ite.food, beranda">ite<span>.</span>food</Link>
-      <nav className="top-links" aria-label="Navigasi">
-        <span>Perencana menu</span>
-        {user ? (
-          <>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 5, color: "var(--ink)", fontWeight: 600 }}>
-              <UserIcon size={14} aria-hidden="true" />
-              {user.name}
-            </span>
-            <button type="button" className="button button-text" onClick={() => setHistoryOpen(true)}><History size={15} aria-hidden="true" />Riwayat</button>
-            <button type="button" className="button button-text" onClick={() => void handleLogout()}><LogOut size={15} aria-hidden="true" />Keluar</button>
-          </>
-        ) : authChecked ? (
-          <button type="button" className="button button-text" onClick={() => setAuthOpen(true)}><LogIn size={15} aria-hidden="true" />Masuk / Daftar</button>
-        ) : null}
-        <button type="button" className="button button-text" onClick={() => setConfirmReset(true)}><RotateCcw size={15} aria-hidden="true" />Reset</button>
-      </nav>
-    </header>
+    {renderHeader()}
     <main className="planner">
+      <h1 className="visually-hidden">Perencana menu AI</h1>
       <ProgressBar steps={STEPS} currentStep={step} onStepChange={setStep} />
       <MobileSummaryStrip budget={preferences.budget} open={summaryOpen} onToggle={() => setSummaryOpen(!summaryOpen)} formatCurrency={rupiah} />
       <div className="planner-grid">
         <section className="step-panel" aria-live="polite">
           {renderStep()}
-          {error && <p className="error-message" role="alert"><CircleAlert size={16} aria-hidden="true" />{error}</p>}
+          {error && <p className="error-message" role="alert"><MaterialIcon name="error" />{error}</p>}
           {storageMessage && <p className="inline-status" role="status">{storageMessage}</p>}
-          <div className="step-actions"><button type="button" className="button button-outline" disabled={step === 0} onClick={() => setStep(Math.max(0, step - 1))}><ArrowLeft size={16} aria-hidden="true" />Kembali</button>{step < 9 ? <button type="button" className="button button-primary ts-button" onClick={() => setStep(Math.min(9, step + 1))}>Lanjutkan<ArrowRight size={16} aria-hidden="true" /></button> : <button type="button" className="button button-primary ts-button" disabled={loading || !isHydrated || preferences.days.length === 0 || preferences.mealTimes.length === 0 || preferences.adults + preferences.children === 0} onClick={generatePlan}>{loading ? "Menyusun menu..." : "Susun rencana menu"}<Sparkles size={16} aria-hidden="true" /></button>}</div>
+          <div className="step-actions"><button type="button" className="button button-outline" disabled={step === 0} onClick={() => setStep(Math.max(0, step - 1))}><MaterialIcon name="arrow_back" />Kembali</button>{step < 9 ? <button type="button" className="button button-primary ts-button" onClick={() => setStep(Math.min(9, step + 1))}>Lanjutkan<MaterialIcon name="arrow_forward" /></button> : <button type="button" className="button button-primary ts-button" disabled={loading || !isHydrated || preferences.days.length === 0 || preferences.mealTimes.length === 0 || preferences.adults + preferences.children === 0} onClick={generatePlan}>{loading ? "Menyusun menu..." : "Susun rencana menu"}<MaterialIcon name="restaurant_menu" /></button>}</div>
         </section>
-        <SummarySidebar preferences={preferences} open={summaryOpen} onExample={fillExample} onReset={() => setConfirmReset(true)} formatCurrency={rupiah} />
+        <SummarySidebar preferences={preferences} open={summaryOpen} onExample={fillExample} onReset={() => setConfirmReset(true)} onStepChange={setStep} formatCurrency={rupiah} />
       </div>
     </main>
     <footer className="site-footer"><span>ite.food</span><span>Rencana masak yang bisa kamu sesuaikan.</span></footer>
-    {confirmReset && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setConfirmReset(false); }}><section className="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="reset-title" tabIndex={-1}><button type="button" className="icon-button modal-close" aria-label="Tutup konfirmasi" onClick={() => setConfirmReset(false)}><X size={18} aria-hidden="true" /></button><div className="confirm-icon"><RotateCcw size={21} aria-hidden="true" /></div><h2 id="reset-title">Hapus pilihan dan rencana?</h2><p>Preferensi dan daftar menu yang tersimpan di browser akan dihapus.</p><div className="modal-actions"><button type="button" className="button button-outline" onClick={() => setConfirmReset(false)}>Batal</button><button type="button" className="button button-danger" onClick={reset}>Ya, reset</button></div></section></div>}
-    {authOpen && <AuthModal onClose={() => setAuthOpen(false)} onSuccess={async (loggedInUser) => { setUser(loggedInUser); await loadAccountData(); }} />}
+    {confirmReset && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setConfirmReset(false); }}><section className="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="reset-title" tabIndex={-1}><button type="button" className="icon-button modal-close" aria-label="Tutup konfirmasi" onClick={() => setConfirmReset(false)}><MaterialIcon name="close" /></button><div className="confirm-icon"><MaterialIcon name="restart_alt" /></div><h2 id="reset-title">Hapus pilihan dan rencana?</h2><p>Preferensi dan daftar menu yang tersimpan di browser akan dihapus.</p><div className="modal-actions"><button type="button" className="button button-outline" onClick={() => setConfirmReset(false)}>Batal</button><button type="button" className="button button-danger" onClick={reset}>Ya, reset</button></div></section></div>}
+    {authOpen && <AuthModal onClose={() => setAuthOpen(false)} onSuccess={async (loggedInUser) => { setUser(loggedInUser); await loadAccountData(); setSavedRecipesRefreshKey((current) => current + 1); }} />}
     {historyOpen && user && <HistoryModal activePlanId={activePlanId} formatCurrency={rupiah} onClose={() => setHistoryOpen(false)} onOpenPlan={handleOpenSavedPlan} onPlanDeleted={handlePlanDeleted} />}
   </div>;
 }

@@ -1,34 +1,26 @@
 "use client";
 
-import { Search } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
+import MaterialIcon from "@/components/MaterialIcon";
+import { recipeSuggestionSchema } from "@/lib/validation";
 import type { MealPreferences, RecipeSuggestion } from "@/types/meal-plan";
-
-const recipeSuggestionSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  area: z.string().nullable(),
-  category: z.string().nullable(),
-  matchedIngredients: z.array(z.string()),
-  ingredients: z.array(z.object({ name: z.string(), amount: z.string() })),
-  instructions: z.array(z.string()),
-  sourceUrl: z.string().nullable(),
-  videoUrl: z.string().nullable(),
-});
 
 const responseSchema = z.union([
   z.object({ recipes: z.array(recipeSuggestionSchema) }),
   z.object({ error: z.string() }),
 ]);
 
-export default function RecipeSuggestionsTab({ preferences, hidden }: {
+export default function RecipeSuggestionsTab({ preferences, hidden, onSave }: {
   preferences: MealPreferences;
   hidden: boolean;
+  onSave: (recipes: RecipeSuggestion[]) => Promise<boolean>;
 }) {
   const [recipes, setRecipes] = useState<RecipeSuggestion[]>([]);
+  const [selectedRecipeIds, setSelectedRecipeIds] = useState<string[]>([]);
   const [hasSearched, setHasSearched] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
   const searchRecipes = async () => {
@@ -36,6 +28,7 @@ export default function RecipeSuggestionsTab({ preferences, hidden }: {
     setHasSearched(true);
     setError("");
     setRecipes([]);
+    setSelectedRecipeIds([]);
     try {
       const response = await fetch("/api/recipes/search", {
         method: "POST",
@@ -60,6 +53,19 @@ export default function RecipeSuggestionsTab({ preferences, hidden }: {
     }
   };
 
+  const saveSelectedRecipes = async () => {
+    setSaving(true);
+    setError("");
+    try {
+      const selected = recipes.filter((recipe) => selectedRecipeIds.includes(recipe.id));
+      if (await onSave(selected)) setSelectedRecipeIds([]);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Menu gagal disimpan.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return <section className="dashboard-section suggestions-section" hidden={hidden} aria-busy={loading}>
     <div className="section-heading">
       <div>
@@ -75,28 +81,48 @@ export default function RecipeSuggestionsTab({ preferences, hidden }: {
         type="button"
         className="button button-primary"
         onClick={searchRecipes}
-        disabled={loading || preferences.pantryIngredients.length === 0}
+        disabled={loading || saving || preferences.pantryIngredients.length === 0}
       >
-        <Search size={16} aria-hidden="true" />
+        <MaterialIcon name="search" />
         {loading ? "Mencari resep..." : "Cari resep dari bahan"}
       </button>
       {preferences.pantryIngredients.length === 0 && <span className="field-hint">Pilih bahan di langkah Bahan dapur terlebih dahulu.</span>}
     </div>
+    {selectedRecipeIds.length > 0 && <div className="suggestion-save-bar">
+      <span>{selectedRecipeIds.length} menu dipilih. Menu lain tidak akan disimpan.</span>
+      <button type="button" className="button button-primary" disabled={saving} onClick={() => void saveSelectedRecipes()}>
+        <MaterialIcon name="bookmark_add" />{saving ? "Menyimpan..." : "Simpan pilihan"}
+      </button>
+    </div>}
     {error && <p className="error-message" role="alert">{error}</p>}
     {loading && <p className="suggestion-status" role="status">Sedang mencari resep yang cocok.</p>}
     {!loading && !error && hasSearched && recipes.length === 0 && <div className="empty-state">
-      <Search size={22} aria-hidden="true" />
+      <MaterialIcon name="search" />
       <strong>Belum ada resep yang cocok</strong>
       <span>Coba bahan dapur lain yang dikenal TheMealDB.</span>
     </div>}
     {!loading && !error && !hasSearched && <div className="empty-state">
-      <Search size={22} aria-hidden="true" />
+      <MaterialIcon name="search" />
       <strong>Mulai dari bahan yang kamu punya</strong>
       <span>Pencarian resep akan memakai bahan yang dipilih di formulir.</span>
     </div>}
     {recipes.length > 0 && <div className="suggestion-list">
       {recipes.map((recipe) => <article className="suggestion-item" key={recipe.id}>
-        <h3>{recipe.name}</h3>
+        <div className="suggestion-item-heading">
+          <h3>{recipe.name}</h3>
+          <button
+            type="button"
+            className={`button ${selectedRecipeIds.includes(recipe.id) ? "button-primary" : "button-outline"}`}
+            aria-pressed={selectedRecipeIds.includes(recipe.id)}
+            disabled={saving}
+            onClick={() => setSelectedRecipeIds((current) => current.includes(recipe.id)
+              ? current.filter((id) => id !== recipe.id)
+              : [...current, recipe.id])}
+          >
+            <MaterialIcon name={selectedRecipeIds.includes(recipe.id) ? "check" : "add"} />
+            {selectedRecipeIds.includes(recipe.id) ? "Dipilih" : "Pilih menu"}
+          </button>
+        </div>
         {(recipe.area || recipe.category) && <p className="suggestion-meta">{[recipe.area, recipe.category].filter(Boolean).join(" · ")}</p>}
         <p className="suggestion-match"><strong>Bahan yang cocok:</strong> {recipe.matchedIngredients.join(", ")}</p>
         <details className="suggestion-details">

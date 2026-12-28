@@ -1,4 +1,4 @@
-import { ChevronDown, ShoppingBasket } from "lucide-react";
+import MaterialIcon from "@/components/MaterialIcon";
 
 export default function MobileSummaryStrip({ budget, open, onToggle, formatCurrency }: {
   budget: number;
@@ -7,7 +7,7 @@ export default function MobileSummaryStrip({ budget, open, onToggle, formatCurre
   formatCurrency: (value: number) => string;
 }) {
   return <button className="summary-strip" type="button" aria-expanded={open} onClick={onToggle}>
-    <span><ShoppingBasket size={16} aria-hidden="true" />Ringkasan pilihan</span>
-    <span>{formatCurrency(budget)} <ChevronDown size={15} aria-hidden="true" /></span>
+    <span><MaterialIcon name="shopping_basket" />Ringkasan pilihan</span>
+    <span className="mono">{formatCurrency(budget)} <MaterialIcon name="expand_more" /></span>
   </button>;
 }

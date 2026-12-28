@@ -25,6 +25,7 @@ export type Recipe = {
   day: string;
   mealTime: string;
   name: string;
+  pinned?: boolean;
   ingredients: { name: string; amount: string }[];
   estimatedPrice: number;
   calories: number;

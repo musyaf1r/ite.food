@@ -1,6 +1,7 @@
 // Prisma Client
 generator client {
   provider = "prisma-client-js"
+  engineType = "client"
 }
 
 datasource db {
@@ -19,6 +20,7 @@ model User {
   sessions       Session[]
   mealPreference MealPreference?
   mealPlans      MealPlan[]
+  savedRecipes   SavedRecipe[]
 }
 
 model Session {
@@ -59,5 +61,33 @@ model MealPlan {
   user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, planDate])
+  @@index([userId, createdAt])
+}
+model Recipe {
+  id             String   @id
+  name           String   @unique
+  mealTimes      String[]
+  allergens      String[]
+  diets          String[]
+  vibes          String[]
+  tools          String[]
+  ingredients    Json
+  steps          String[]
+  estimatedPrice Int
+  calories       Int
+  servings       Int
+  durationMinutes Int
+  createdAt      DateTime @default(now())
+}
+
+model SavedRecipe {
+  id             String   @id @default(cuid())
+  userId         String
+  sourceRecipeId String
+  payload        Json
+  createdAt      DateTime @default(now())
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, sourceRecipeId])
   @@index([userId, createdAt])
 }
