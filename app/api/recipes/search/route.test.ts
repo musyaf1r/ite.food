@@ -19,6 +19,21 @@ describe("POST /api/recipes/search", () => {
   beforeEach(() => {
     fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(input instanceof Request ? input.url : String(input));
+      if (url.pathname.endsWith("/search.php")) {
+        return Response.json({
+          meals: [{
+            idMeal: "one",
+            strMeal: "Chicken and potato",
+            strArea: "British",
+            strCategory: "Chicken",
+            strInstructions: "Cook until done.\r\nServe warm.",
+            strSource: "https://example.com/recipe",
+            strYoutube: "",
+            strIngredient1: "Chicken",
+            strMeasure1: "1",
+          }],
+        });
+      }
       if (url.pathname.endsWith("/filter.php")) {
         return Response.json({
           meals: url.searchParams.get("i") === "chicken"
@@ -92,5 +107,27 @@ describe("POST /api/recipes/search", () => {
     await expect(response.json()).resolves.toMatchObject({
       error: expect.stringContaining("Preferensi tidak valid"),
     });
+  });
+
+  it("looks up an exact recipe source and returns an empty video link when none exists", async () => {
+    const response = await post({ recipeName: "Chicken and potato" });
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      recipes: [{
+        name: "Chicken and potato",
+        sourceUrl: "https://example.com/recipe",
+        videoUrl: null,
+      }],
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain("/search.php?s=Chicken+and+potato");
+  });
+
+  it("rejects requests that combine recipe-name and pantry searches", async () => {
+    const response = await post({ recipeName: "Chicken", pantryIngredients: ["Ayam"] });
+
+    expect(response.status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

@@ -4,6 +4,7 @@ export function swapPlannedRecipe(
   recipes: Recipe[],
   recipeId: string,
   isRestricted: (ingredient: string) => boolean,
+  replacementId?: string,
 ): { recipes: Recipe[]; replacementDay: string } | null {
   const currentIndex = recipes.findIndex((recipe) => recipe.id === recipeId);
   const current = recipes[currentIndex];
@@ -13,12 +14,14 @@ export function swapPlannedRecipe(
     index !== currentIndex &&
     !recipe.pinned &&
     recipe.ingredients.every(({ name }) => !isRestricted(name));
-  const sameMealReplacement = recipes.findIndex((recipe, index) =>
-    isAvailable(recipe, index) && recipe.mealTime === current.mealTime,
-  );
-  const replacementIndex = sameMealReplacement >= 0
-    ? sameMealReplacement
-    : recipes.findIndex(isAvailable);
+  const replacementIndex = replacementId
+    ? recipes.findIndex((recipe, index) => recipe.id === replacementId && isAvailable(recipe, index))
+    : (() => {
+      const sameMealReplacement = recipes.findIndex((recipe, index) =>
+        isAvailable(recipe, index) && recipe.mealTime === current.mealTime,
+      );
+      return sameMealReplacement >= 0 ? sameMealReplacement : recipes.findIndex(isAvailable);
+    })();
   if (replacementIndex < 0) return null;
 
   const replacement = recipes[replacementIndex];

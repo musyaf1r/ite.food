@@ -33,6 +33,24 @@ describe("swapPlannedRecipe", () => {
     ]);
   });
 
+  it("uses the chosen replacement recipe and rejects unavailable choices", () => {
+    const recipes = [
+      recipe("one", "Senin", "Makan siang", "Menu A"),
+      recipe("two", "Selasa", "Makan malam", "Menu B"),
+      recipe("three", "Rabu", "Makan siang", "Menu C"),
+    ];
+
+    const result = swapPlannedRecipe(recipes, "one", () => false, "two");
+
+    expect(result?.replacementDay).toBe("Selasa");
+    expect(result?.recipes.map(({ id, day, mealTime, name }) => ({ id, day, mealTime, name }))).toEqual([
+      { id: "one", day: "Senin", mealTime: "Makan siang", name: "Menu B" },
+      { id: "two", day: "Selasa", mealTime: "Makan malam", name: "Menu A" },
+      { id: "three", day: "Rabu", mealTime: "Makan siang", name: "Menu C" },
+    ]);
+    expect(swapPlannedRecipe(recipes, "one", () => false, "missing")).toBeNull();
+  });
+
   it("does not swap a pinned menu or use pinned and restricted replacements", () => {
     const recipes = [
       { ...recipe("one", "Senin", "Makan malam", "Menu A"), pinned: true },

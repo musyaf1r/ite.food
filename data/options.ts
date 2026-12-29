@@ -24,5 +24,19 @@ export const COOKING_VIBES = [
   "Cepat & mudah", "One pan", "Batch cook", "Family favorite",
   "Comfort classics", "Fresh & light", "Fiber forward", "Takeout at home",
 ];
-export const BUDGET_PRESETS = [100_000, 250_000, 500_000, 1_000_000];
+export const BUDGET_PRESETS = [
+  BigInt(100_000),
+  BigInt(250_000),
+  BigInt(500_000),
+  BigInt(1_000_000),
+];
 export const CALORIE_PRESETS = [1_500, 1_800, 2_000, 2_500];
+
+export function parseBudgetAmount(value: string): bigint | null {
+  if (!/^\d+$/.test(value)) return null;
+
+  const amount = BigInt(value);
+  return amount > BigInt(0)
+    ? amount
+    : null;
+}

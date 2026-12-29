@@ -1,5 +1,5 @@
-import MealPlanner from "@/components/MealPlanner";
+import LandingExperience from "@/components/LandingExperience";
 
 export default function Home() {
-  return <MealPlanner />;
+  return <LandingExperience />;
 }

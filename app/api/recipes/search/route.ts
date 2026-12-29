@@ -2,9 +2,12 @@ import { z } from "zod";
 import { isRestrictedIngredient } from "@/lib/ingredient-safety";
 
 const requestSchema = z.object({
-  pantryIngredients: z.array(z.string().trim().min(1).max(100)).max(300),
+  pantryIngredients: z.array(z.string().trim().min(1).max(100)).max(300).optional(),
+  recipeName: z.string().trim().min(1).max(120).optional(),
   allergies: z.array(z.string().trim().min(1).max(80)).max(30).default([]),
   dislikedIngredients: z.array(z.string().trim().min(1).max(100)).max(300).default([]),
+}).refine(({ pantryIngredients, recipeName }) => Boolean(recipeName) !== (pantryIngredients !== undefined), {
+  message: "Pilih pencarian berdasarkan bahan atau nama resep.",
 });
 
 const filterResponseSchema = z.object({
@@ -59,6 +62,10 @@ const maxReturnedRecipes = 8;
 
 function normalizeIngredient(value: string) {
   return value.toLocaleLowerCase("id-ID").replace(/\s*\([^)]*\)/g, "").trim();
+}
+
+function normalizeRecipeName(value: string) {
+  return value.toLocaleLowerCase("id-ID").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 }
 
 function getApiSearchIngredients(ingredients: string[]) {
@@ -128,7 +135,50 @@ export async function POST(request: Request) {
     return Response.json({ error: `Preferensi tidak valid. ${message}` }, { status: 400 });
   }
 
-  const searchIngredients = getApiSearchIngredients(preferences.pantryIngredients);
+  const searchIngredients = getApiSearchIngredients(preferences.pantryIngredients ?? []);
+  const recipeName = preferences.recipeName;
+  if (recipeName) {
+    try {
+      const url = new URL(`${apiBaseUrl}/search.php`);
+      url.searchParams.set("s", recipeName);
+      const response = lookupResponseSchema.parse(await fetchMealDb(url));
+      const recipe = response.meals?.find((meal) =>
+        normalizeRecipeName(readString(meal, "strMeal")) === normalizeRecipeName(recipeName),
+      );
+      if (!recipe) return Response.json({ recipes: [] });
+
+      const ingredients = getRecipeIngredients(recipe);
+      if (ingredients.some(({ name }) => isRestrictedIngredient(name, {
+        allergies: preferences.allergies,
+        dislikedIngredients: preferences.dislikedIngredients.map(
+          (ingredient) => apiIngredientAliases[normalizeIngredient(ingredient)] ?? ingredient,
+        ),
+      }))) {
+        return Response.json({ recipes: [] });
+      }
+
+      return Response.json({
+        recipes: [{
+          id: readString(recipe, "idMeal"),
+          name: readString(recipe, "strMeal"),
+          area: readString(recipe, "strArea") || null,
+          category: readString(recipe, "strCategory") || null,
+          matchedIngredients: [],
+          ingredients,
+          instructions: readString(recipe, "strInstructions")
+            .split(/\r?\n/)
+            .map((step) => step.trim())
+            .filter(Boolean),
+          sourceUrl: safeHttpUrl(readString(recipe, "strSource")),
+          videoUrl: safeHttpUrl(readString(recipe, "strYoutube")),
+        }],
+      });
+    } catch (error) {
+      console.error("Gagal mencari sumber resep dari TheMealDB:", error);
+      return Response.json({ error: "Pencarian sumber resep gagal. Coba lagi sebentar lagi." }, { status: 502 });
+    }
+  }
+
   if (searchIngredients.length === 0) {
     return Response.json({
       error: "Pilih bahan dapur yang didukung untuk pencarian, seperti ayam, sapi, telur, kentang, tomat, atau udang.",
