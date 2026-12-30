@@ -1,4 +1,6 @@
+@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400..800;1,400..800&display=swap");
 @import "tailwindcss";
+
 @import "./fonts/instrument-sans/font.css";
 
 :root {
@@ -11,6 +13,7 @@
   --sage-dark: #075a76;
   --terracotta: #b65b3b;
   --font-body: "Instrument Sans", Arial, sans-serif;
+  --font-judul: "Plus Jakarta Sans", Arial, sans-serif;
 }
 
 @theme inline {
@@ -54,8 +57,8 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .model-status { position: absolute; z-index: 2; top: 53%; left: 50%; width: max-content; max-width: calc(100% - 32px); margin: 0; padding: 8px 13px; transform: translate(-50%,-50%); border: 1px solid rgba(23,25,24,.08); border-radius: 999px; background: rgba(255,255,255,.9); color: var(--muted); font-size: 11px; }
 .landing-content { position: relative; z-index: 3; display: flex; width: min(840px, calc(100% - 36px)); align-items: center; flex-direction: column; padding: clamp(48px, 8vh, 94px) 0 210px; text-align: center; }
 .hero-eyebrow, .budget-eyebrow { margin: 0 0 17px; color: var(--sage-dark); font-size: 10px; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
-.landing-content h1 { max-width: 820px; margin: 0; font-family: Georgia, "Times New Roman", serif; font-size: clamp(45px, 7.3vw, 88px); font-weight: 500; line-height: .98; letter-spacing: -.055em; }
-.landing-content h1 em { font-weight: 400; }
+.landing-content h1 { max-width: 820px; margin: 0; font-family: var(--font-judul); font-size: clamp(40px, 6.2vw, 76px); font-weight: 800; line-height: 1.04; letter-spacing: -.035em; }
+.landing-content h1 em { font-style: normal; font-weight: 800; color: var(--sage-dark); }
 .hero-description { max-width: 460px; margin: 18px 0 24px; color: #5d625f; font-size: clamp(14px, 1.4vw, 16px); }
 .landing-auth-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 11px; }
 .guest-search { display: flex; align-items: center; flex-direction: column; gap: 8px; margin-top: 21px; }
@@ -65,7 +68,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .landing-content.auth-content { width: min(460px, calc(100% - 36px)); max-height: calc(100svh - 112px); overflow-y: auto; align-items: stretch; margin: 18px 0 0; padding: 23px; border: 1px solid rgba(23,25,24,.1); border-radius: 22px; background: rgba(255,255,255,.92); box-shadow: 0 20px 60px rgba(22,31,26,.14); text-align: left; backdrop-filter: blur(12px); }
 .auth-back { margin-bottom: 12px; }
 .auth-eyebrow { margin: 0 0 7px; color: var(--sage-dark); font-size: 10px; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
-.auth-content h2 { margin: 0; font-family: Georgia, "Times New Roman", serif; font-size: clamp(27px, 4vw, 34px); font-weight: 500; line-height: 1.1; letter-spacing: -.035em; }
+.auth-content h2 { margin: 0; font-family: var(--font-judul); font-size: clamp(25px, 3.6vw, 30px); font-weight: 700; line-height: 1.15; letter-spacing: -.025em; }
 .auth-description { margin: 9px 0 16px; color: var(--muted); font-size: 12px; }
 .auth-mode-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
 .auth-mode-switch .ui-button { width: 100%; }
@@ -93,7 +96,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .budget-back { display: inline-flex; min-height: 38px; align-items: center; gap: 7px; margin: -7px 0 20px -8px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 11px; }
 .budget-back:hover { background: #f3f5f2; color: var(--ink); }
 .budget-eyebrow { margin-bottom: 8px; color: var(--terracotta); font-size: 9px; }
-.budget-card h2 { margin: 0; font-family: Georgia, "Times New Roman", serif; font-size: clamp(29px, 4vw, 36px); font-weight: 500; line-height: 1.12; letter-spacing: -.035em; }
+.budget-card h2 { margin: 0; font-family: var(--font-judul); font-size: clamp(26px, 3.5vw, 32px); font-weight: 700; line-height: 1.15; letter-spacing: -.025em; }
 .budget-description { margin: 10px 0 22px; color: var(--muted); font-size: 12px; }
 .budget-label { display: block; margin-bottom: 7px; color: #4d5550; font-size: 10px; font-weight: 650; }
 .budget-custom-input { width: 100%; min-height: 48px; padding: 0 12px; border: 1px solid var(--border); border-radius: 11px; background: #fff; color: var(--ink); font-size: 14px; font-variant-numeric: tabular-nums; }
@@ -127,14 +130,14 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .selected-tools-list p { margin: 0; color: var(--muted); font-size: 10px; }
 .equipment-section { width: min(1060px, 100%); margin-top: 15px; text-align: center; }
 .equipment-eyebrow { margin: 0 0 7px; color: var(--sage-dark); font-size: 10px; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
-.equipment-section h2 { margin: 0; font-family: Georgia, "Times New Roman", serif; font-size: clamp(32px, 4vw, 48px); font-weight: 500; line-height: 1.05; letter-spacing: -.04em; }
+.equipment-section h2 { margin: 0; font-family: var(--font-judul); font-size: clamp(28px, 3.4vw, 42px); font-weight: 800; line-height: 1.1; letter-spacing: -.03em; }
 .equipment-description { margin: 9px 0 0; color: var(--muted); font-size: 12px; }
 .equipment-carousel { display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px; align-items: center; gap: 18px; margin-top: 24px; }
 .equipment-track { position: relative; display: grid; min-width: 0; grid-template-columns: minmax(0, .9fr) minmax(0, 1.2fr) minmax(0, .9fr); align-items: center; gap: clamp(8px, 2vw, 24px); }
 .equipment-slide { display: flex; min-width: 0; align-items: center; flex-direction: column; gap: 12px; }
 .equipment-card { position: relative; display: flex; width: 100%; min-width: 0; align-items: center; flex-direction: column; gap: 8px; overflow: hidden; padding: 12px; border: 1px solid rgba(23,25,24,.1); border-radius: 24px; color: var(--ink); text-align: center; }
 .equipment-card.is-current { background: #fff; box-shadow: 0 16px 42px rgba(22,31,26,.17); }
-.equipment-card.is-neighbor { background: rgba(255,255,255,.3); backdrop-filter: blur(3px); }
+.equipment-card.is-neighbor { background: #fff; }
 .equipment-card.is-selected { border-color: var(--sage-dark); box-shadow: 0 0 0 2px rgba(8,114,147,.13), 0 14px 38px rgba(22,31,26,.1); }
 .equipment-card.is-current.is-selected { background: #fff; }
 .equipment-image-wrap { position: relative; display: grid; width: 100%; max-height: min(40vh, 340px); aspect-ratio: 1 / 1; place-items: center; overflow: hidden; border-radius: 18px; }
@@ -150,7 +153,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
   .kitchen-stage-frame { bottom: 1vh; left: 50%; width: 118vw; height: 49vh; min-height: 300px; margin-left: -59vw; }
   .kitchen-stage-frame.is-wide { inset: 68px 0 0; width: 100vw; height: auto; margin: 0; }
   .landing-content { padding: clamp(50px, 9vh, 76px) 0 170px; }
-  .landing-content h1 { font-size: clamp(42px, 11vw, 66px); }
+  .landing-content h1 { font-size: clamp(36px, 9.5vw, 58px); }
   .hero-description { max-width: 335px; margin: 15px 0 20px; font-size: 13px; }
   .side-card { top: auto; bottom: 5vh; min-width: 0; width: min(44%, 190px); gap: 7px; padding: 8px; border-radius: 12px; }
   .side-card-left { left: 0; transform: rotate(-2deg); }
@@ -163,7 +166,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
   .budget-summary { top: 10px; right: 14px; width: min(180px, calc(100vw - 28px)); max-height: 36vh; padding: 9px 11px; }
   .budget-summary-amount strong { font-size: 14px; }
   .equipment-section { margin-top: 12px; }
-  .equipment-section h2 { font-size: clamp(30px, 8vw, 40px); }
+  .equipment-section h2 { font-size: clamp(27px, 7vw, 36px); }
   .equipment-description { max-width: 280px; margin: 8px auto 0; font-size: 11px; }
   .equipment-carousel { grid-template-columns: 40px minmax(0, 1fr) 40px; gap: 7px; margin-top: 16px; }
   .equipment-track { grid-template-columns: minmax(0, 1fr); }
@@ -174,7 +177,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 }
 @media (max-width: 400px) {
   .landing-content { padding-top: 44px; }
-  .landing-content h1 { font-size: 41px; }
+  .landing-content h1 { font-size: 36px; }
   .side-card { bottom: 3vh; }
   .budget-layer { padding: 16px; }
   .budget-card { padding: 23px 20px; }
